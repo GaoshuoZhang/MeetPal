@@ -4,6 +4,8 @@
 
 当前阶段为 MVP 产品与技术定义。三端共用产品规则，分别验收。
 
+技术栈采用 TypeScript 和 MySQL 8.4 LTS。后端使用 NestJS 和 Prisma 7，移动 Web 使用 React 和 Tailwind CSS，运营后台使用 React、Vite 和 Ant Design。
+
 | 文档 | 内容 |
 | --- | --- |
 | [MVP 总纲](docs/mvp-overview.md) | 产品范围、角色、两条参与路径、共用规则和试点验证 |

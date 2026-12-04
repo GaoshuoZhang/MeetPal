@@ -47,6 +47,6 @@
 - 以微信内置浏览器、iOS Safari、Android Chrome 的真机验证为准，覆盖链接直达、验证码输入和自动填充、弱网返回、键盘遮挡、放大字号。无脚本分享能力时提供复制链接和转发指引。
 - 试点观察老人是否能独立完成「打开链接、报名、再次找到地点」和「发布一场活动」。用具体页面记录绕路、误触和停住的位置。无障碍目标参考 [WCAG 2.2](https://www.w3.org/TR/WCAG22/)。
 
-## 建议技术栈
+## 技术栈
 
-TypeScript、Vue 3、Nuxt 4、Vant 4。公开详情由服务端渲染便于直达和载入，个人页面按会话加载。使用 API 生成的类型，自行设置大字、间距和操作状态。详见 [技术栈与架构](technical-stack.md)。
+TypeScript、React 19、Tailwind CSS。建议使用 React Router Framework Mode 保留公开详情的服务端渲染，个人页面按会话加载。使用 API 生成的类型，以 Tailwind 主题和 CSS 变量统一大字、触控区域、间距和操作状态。首轮真机测试覆盖 Tailwind CSS 4 的目标浏览器兼容性。详见 [技术栈与架构](technical-stack.md)。
