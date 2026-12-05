@@ -1,15 +1,10 @@
 import { chromium } from "playwright";
-import { mockLocationServices } from "./location-fixture.mjs";
+import { mockLocationServices, mockVenueSearch } from "./location-fixture.mjs";
 import fs from "node:fs/promises";
 import assert from "node:assert/strict";
 const base = process.env.MEETPAL_URL || "http://127.0.0.1:4311",
   ops = "http://127.0.0.1:4312";
-const accounts = JSON.parse(
-  await fs.readFile(
-    new URL("../../../.seed-accounts.json", import.meta.url),
-    "utf8",
-  ),
-);
+
 const env = Object.fromEntries(
   (await fs.readFile(new URL("../../../.env", import.meta.url), "utf8"))
     .split(/\r?\n/)
@@ -28,6 +23,7 @@ const context = await browser.newContext({
 });
 const page = await context.newPage();
 await mockLocationServices(context);
+await mockVenueSearch(context);
 page.setDefaultTimeout(10000);
 const errors = [],
   checks = [],
@@ -54,6 +50,21 @@ const go = async (route) => {
 };
 const shot = async (name) =>
   page.screenshot({ path: `artifacts/${name}.png`, fullPage: true });
+async function pickVenue(label, name) {
+  await page.getByRole("button", { name: label, exact: true }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("地点名称", { exact: true }).fill(name);
+  await modal.getByRole("button", { name: "搜索", exact: true }).click();
+  await modal.locator(".venue-results button").first().click();
+}
+async function customChoice(label, value) {
+  await page
+    .locator("fieldset")
+    .filter({ has: page.locator("legend", { hasText: label }) })
+    .getByRole("button", { name: "另行说明", exact: true })
+    .click();
+  await page.getByLabel(`${label}（另行说明）`, { exact: true }).fill(value);
+}
 try {
   await go("/");
   await page
@@ -64,20 +75,15 @@ try {
     (await page.locator(".date-invitation").count()) >= 4,
   );
   check(
-    "demo entry removed",
+    "discovery has no demo toolbar",
     !(await page.getByRole("button", { name: "演示", exact: true }).count()),
   );
   await shot("connected-home");
   await go("/me");
-  await page.getByRole("button", { name: "登录 / 创建账号" }).click();
-  await page.getByLabel("账号", { exact: false }).fill(accounts.zhang.username);
-  await page.getByLabel("密码", { exact: false }).fill(accounts.zhang.password);
-  await page.getByRole("button", { name: "登录并继续" }).click();
-  await page.getByRole("heading", { name: "张阿姨", exact: true }).waitFor();
-  check(
-    "resident password login",
-    (await page.locator("dialog").count()) === 0,
-  );
+  await page.getByRole("button", { name: "登录/注册" }).click();
+  await page.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }).click();
+  await page.getByRole("heading", { name: /^陈(叔|大伯)$/, exact: true }).waitFor();
+  check("resident demo login", (await page.locator("dialog").count()) === 0);
   await shot("connected-me");
   await go("/me/teams");
   check(
@@ -85,8 +91,9 @@ try {
     (await page.locator(".team-summary").count()) >= 3,
   );
   check(
-    "proposal exposes all three choices",
-    (await page.getByRole("button", { name: /我不清楚/ }).count()) > 0,
+    "proposal shows unvoted choices or collapses an existing vote",
+    (await page.getByRole("button", { name: "不清楚", exact: true }).count()) > 0 ||
+      (await page.locator('.proposal-toggle[aria-expanded="false"]').count()) > 0,
   );
   await shot("connected-my-teams");
   await go("/me/records");
@@ -103,9 +110,7 @@ try {
     .getByLabel("简短介绍", { exact: false })
     .fill("浏览器检查草稿，不发布。");
   await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await page
-    .getByLabel("公共集合点", { exact: false })
-    .selectOption("邻里中心");
+  await pickVenue("集合地点", "邻里中心");
   await page.getByRole("button", { name: "下一步", exact: true }).click();
   await page.getByLabel("多久见一次").selectOption("monthly");
   await page.getByLabel("按哪种日历").selectOption("lunar");
@@ -136,23 +141,21 @@ try {
     .getByLabel("简短介绍", { exact: false })
     .fill("检查多页填写，不发布。");
   await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await page.getByLabel("预计时长", { exact: false }).fill("1.5");
+  await customChoice("预计时长（选填）", "1.5");
   check(
     "time step has only three inputs",
     (await page.locator("form input").count()) === 3,
   );
   await shot("connected-activity-time");
   await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await page
-    .getByLabel("公共集合点", { exact: false })
-    .selectOption("邻里中心");
-  await page.getByLabel("怎样认出您", { exact: false }).fill("戴蓝色帽子");
+  await pickVenue("集合地点", "邻里中心");
+  await customChoice("怎样认出您", "戴蓝色帽子");
   await page.getByText("这是一次出游，还要前往另一个目的地").click();
   await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await page.getByLabel("目的地", { exact: true }).selectOption("海湾观景台");
+  await pickVenue("目的地", "海湾观景台");
   check(
     "destination step contains two inputs",
-    (await page.locator("form input, form select").count()) === 2,
+    (await page.locator("form input, form .venue-trigger").count()) === 2,
   );
   await page.getByRole("button", { name: "下一步", exact: true }).click();
   await page.getByRole("heading", { name: "可以在目的地会合吗" }).waitFor();
@@ -214,7 +217,6 @@ try {
     "小队提议",
     "居民反馈",
     "居民账号",
-    "公共地点",
     "操作日志",
   ]) {
     await page.getByRole("menuitem", { name: label, exact: true }).click();
@@ -235,13 +237,15 @@ try {
   );
   await shot("connected-admin-team");
   await page.getByRole("button", { name: "关闭", exact: true }).last().click();
-  await page.getByRole("menuitem", { name: "公共地点", exact: true }).click();
-  await page.getByRole("button", { name: "新增公共地点" }).click();
+  await page.getByRole("menuitem", { name: "系统配置", exact: true }).click();
+  await page.getByLabel("Web 服务 Key", { exact: true }).waitFor();
   check(
-    "admin place form has coordinate controls",
-    (await page.getByLabel("纬度（-90到90）").count()) === 1,
+    "AMap configuration replaces public-place management",
+    (await page.getByLabel("Web 服务 Key", { exact: true }).count()) === 1 &&
+      (await page
+        .getByRole("menuitem", { name: "公共地点", exact: true })
+        .count()) === 0,
   );
-  await page.getByRole("button", { name: /^返\s*回$/ }).click();
   await page.setViewportSize({ width: 393, height: 852 });
   await shot("connected-admin-mobile");
   check(

@@ -49,8 +49,10 @@ select:focus-visible {
   outline: 3px solid #6f3e13;
   outline-offset: 3px;
 }
-button:hover:not(:disabled) {
-  filter: brightness(0.97);
+@media (hover: hover) and (pointer: fine) {
+  button:hover:not(:disabled) {
+    filter: brightness(0.97);
+  }
 }
 button:active:not(:disabled) {
   filter: brightness(0.92);
@@ -109,10 +111,6 @@ a {
 .brand img {
   width: 30px;
   height: 30px;
-}
-.app-header .page-name {
-  font-size: 1.12rem;
-  font-weight: 650;
 }
 .back {
   background: transparent;
@@ -224,7 +222,6 @@ a {
 .tabbar svg {
   height: 23px;
   width: 23px;
-  stroke-width: 1.7;
 }
 .detail-art {
   height: 118px;
@@ -758,13 +755,6 @@ textarea {
   line-height: 1.5;
   color: var(--brand);
 }
-.date-card-heading img {
-  width: 43px;
-  height: 32px;
-  flex: 0 0 43px;
-  border-radius: 4px;
-  object-fit: cover;
-}
 .date-invitation .card-title {
   margin: 5px 0 9px;
   overflow-wrap: anywhere;
@@ -823,8 +813,11 @@ textarea {
 .large-text .date-index .date-today {
   margin: 0;
 }
-.large-text .date-card-heading img {
-  display: none;
+.large-text .card-title,
+.large-text .detail-title,
+.large-text .form-title,
+.large-text .person h1 {
+  line-height: 1.45;
 }
 @media (max-width: 350px) {
   .invitation.date-invitation {

@@ -1,4 +1,4 @@
-import type { Database, Draft, TeamPlan, Meeting, Vote } from "./types";
+import type { Database, Draft, TeamPlan, Meeting, Vote, Venue } from "./types";
 import type {
   CreateActivityInput,
   CreateTeamInput,
@@ -95,6 +95,7 @@ export const reschedule = (
   reason: string,
   duration: string,
   arrival: string,
+  placeLocation?: Venue,
 ) =>
   mutate(`${activity(id)}/schedule-changes`, {
     date,
@@ -103,6 +104,7 @@ export const reschedule = (
     reason,
     duration,
     arrival,
+    placeLocation,
   });
 export const feedback = (_db: Database, id: string, reason: string) =>
   mutate(`${activity(id)}/feedback`, { reason });
@@ -112,6 +114,7 @@ export function publish(_db: Database, draft: Draft) {
       title: draft.title,
       description: draft.description,
       place: draft.place,
+      placeLocation: draft.placeLocation,
       time: draft.time,
       cycle: draft.cycle,
     };
@@ -121,9 +124,11 @@ export function publish(_db: Database, draft: Draft) {
     title: draft.title,
     description: draft.description,
     place: draft.place,
+    placeLocation: draft.placeLocation,
     time: draft.time,
     date: draft.date,
     recognition: draft.recognition,
+    contactByPhone: draft.contactByPhone,
     capacity: Number(draft.capacity),
     durationHours: draft.duration.trim() ? Number(draft.duration) : undefined,
     effort: draft.effort,
@@ -131,6 +136,7 @@ export function publish(_db: Database, draft: Draft) {
     trip: draft.trip
       ? {
           destination: draft.destination,
+          destinationLocation: draft.destinationLocation,
           arrival: draft.arrival,
           recognition: draft.destinationRecognition,
           allowDestination: draft.allowDestination,

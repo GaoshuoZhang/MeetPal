@@ -4,7 +4,7 @@
 body {
   margin: 0;
   font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
-  color: #24201c;
+  color: rgba(0, 0, 0, 0.88);
 }
 h1,
 h2,
@@ -28,7 +28,7 @@ h3 {
   width: 224px;
   flex-shrink: 0;
   background: #fff;
-  border-right: 1px solid #ebe6df;
+  border-right: 1px solid #f0f0f0;
   position: sticky;
   top: 0;
   height: 100vh;
@@ -47,7 +47,7 @@ h3 {
 .ops-brand small {
   display: block;
   font-size: 12px;
-  color: #776d63;
+  color: rgba(0, 0, 0, 0.45);
   margin-top: 3px;
 }
 .brand-mark {
@@ -55,9 +55,9 @@ h3 {
   place-items: center;
   width: 42px;
   height: 42px;
-  border: 1px solid #a94718;
+  border: 1px solid #1677ff;
   border-radius: 12px;
-  color: #a94718;
+  color: #1677ff;
   font-family: serif;
   font-size: 26px;
 }
@@ -71,12 +71,12 @@ h3 {
 .sidebar-note {
   margin: auto 24px 24px;
   font-size: 12px;
-  color: #7d746b;
+  color: rgba(0, 0, 0, 0.45);
 }
 .pending-badge {
   float: right;
-  background: #fff0e6;
-  color: #a94718;
+  background: #e6f4ff;
+  color: #1677ff;
   padding: 0 8px;
   line-height: 22px;
   margin-top: 9px;
@@ -89,8 +89,8 @@ h3 {
   min-height: 72px;
   padding: 16px 32px;
   background: #fff;
-  border-bottom: 1px solid #ebe6df;
-  color: #6a6259;
+  border-bottom: 1px solid #f0f0f0;
+  color: rgba(0, 0, 0, 0.65);
 }
 .content {
   padding: 32px;
@@ -105,12 +105,12 @@ h3 {
 }
 .eyebrow {
   font-size: 12px;
-  color: #8b6049;
+  color: rgba(0, 0, 0, 0.45);
   letter-spacing: 1px;
   margin-bottom: 14px;
 }
 .muted {
-  color: #726b63;
+  color: rgba(0, 0, 0, 0.65);
   line-height: 1.65;
 }
 .page-heading .muted {
@@ -140,11 +140,11 @@ h3 {
   padding: 12px 0 24px;
 }
 .todo + .todo {
-  border-top: 1px solid #eee5dc;
+  border-top: 1px solid #f0f0f0;
   padding-top: 28px;
 }
 .todo > span {
-  color: #a94718;
+  color: #1677ff;
   font-size: 14px;
   font-variant-numeric: tabular-nums;
 }
@@ -160,7 +160,7 @@ h3 {
 }
 .page-footer {
   font-size: 12px;
-  color: #92887c;
+  color: rgba(0, 0, 0, 0.45);
   text-align: center;
   padding: 32px 0 0;
 }
@@ -212,7 +212,7 @@ h3 {
 .login-story > span {
   font-size: 13px;
   letter-spacing: 3px;
-  color: #885d46;
+  color: rgba(0, 0, 0, 0.45);
 }
 .login-story h1 {
   font-size: 48px;
@@ -220,7 +220,7 @@ h3 {
   margin: 28px 0;
 }
 .login-story > p {
-  color: #7e766b;
+  color: rgba(0, 0, 0, 0.65);
 }
 .login-card h2 {
   font-size: 24px;
@@ -239,6 +239,56 @@ h3 {
 }
 .boot .ant-btn {
   margin-top: 20px;
+}
+.system-settings {
+  display: grid;
+  gap: 24px;
+  width: 100%;
+  min-width: 0;
+}
+.settings-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);
+  grid-template-areas: "basic sms" "map sms" "actions actions";
+  align-items: start;
+  gap: 24px;
+}
+.settings-form > .ant-card {
+  min-width: 0;
+}
+.settings-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 24px;
+}
+.settings-field-wide {
+  grid-column: 1 / -1;
+}
+.settings-help {
+  margin: 0;
+  color: rgba(0, 0, 0, 0.65);
+  line-height: 1.7;
+}
+.settings-actions {
+  grid-area: actions;
+  display: flex;
+  justify-content: flex-end;
+  border-top: 1px solid #f0f0f0;
+  padding-top: 20px;
+}
+@media (max-width: 1279px) {
+  .settings-form {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "basic" "sms" "map" "actions";
+  }
+}
+@media (max-width: 600px) {
+  .settings-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .settings-actions .ant-btn {
+    width: 100%;
+  }
 }
 @media (max-width: 1200px) {
   .content {
@@ -332,4 +382,30 @@ h3 {
   .ant-card .ant-card-body {
     padding: 20px;
   }
+}
+
+.resident-detail {
+  display: grid;
+  gap: 24px;
+}
+.resident-detail .ant-descriptions-item-content {
+  overflow-wrap: anywhere;
+}
+.resident-phone-form {
+  padding: 24px;
+  border: 1px solid #f0f0f0;
+  border-radius: 8px;
+}
+.resident-phone-form .ant-alert {
+  margin-bottom: 16px;
+}
+
+.settings-basic {
+  grid-area: basic;
+}
+.settings-sms {
+  grid-area: sms;
+}
+.settings-map {
+  grid-area: map;
 }

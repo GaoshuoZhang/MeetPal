@@ -19,14 +19,12 @@ const check = (name, pass) => {
 };
 const headers = { "X-Meetpal-Request": "1", Origin: base };
 try {
-  let location = { country_code: "JP", city: "東京都" };
-  await context.route("https://ipwho.is/**", (route) =>
-    route.fulfill({ json: { success: true, ...location } }),
+  let location = "海外";
+  await context.route("**/api/v1/geo/location", (route) =>
+    route.fulfill({ json: { locatedCity: location, scope: [], approximateCoordinates: { latitude: 20.04, longitude: 110.32 } } }),
   );
-  await context.route("https://api.bigdatacloud.net/**", (route) =>
-    route.fulfill({
-      json: { countryCode: location.country_code, city: location.city },
-    }),
+  await context.route("https://api.ipify.org/**", (route) =>
+    route.abort(),
   );
   const page = await context.newPage();
   const errors = [];
@@ -38,7 +36,7 @@ try {
     ["MO", "Taipa", "澳门"],
     ["TW", "臺北市", "台湾"],
   ]) {
-    location = { country_code, city };
+    location = expected;
     await page.goto(base);
     await page.waitForFunction(
       (city) =>
@@ -66,18 +64,11 @@ try {
     data: {},
   });
   check("API still rejects unrelated origins", rejected.status() === 403);
-  const accounts = JSON.parse(
-    await fs.readFile(
-      new URL("../../../.seed-accounts.json", import.meta.url),
-      "utf8",
-    ),
-  );
+
   await page.goto(base + "/me");
-  await page.getByRole("button", { name: "登录 / 创建账号" }).click();
-  await page.getByLabel("账号", { exact: false }).fill(accounts.zhang.username);
-  await page.getByLabel("密码", { exact: false }).fill(accounts.zhang.password);
-  await page.getByRole("button", { name: "登录并继续" }).click();
-  await page.getByRole("heading", { name: "张阿姨", exact: true }).waitFor();
+  await page.getByRole("button", { name: "登录/注册" }).click();
+  await page.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }).click();
+  await page.getByRole("heading", { name: /^陈(叔|大伯)$/, exact: true }).waitFor();
   check("LAN login and session cookie work", true);
   await page.goto(base + "/start/activity");
   await page.getByRole("button", { name: "开始填写" }).click();
@@ -88,7 +79,7 @@ try {
   check("LAN HTTP can create a draft and advance the wizard", true);
   check("no browser runtime errors", errors.length === 0);
   await fs.mkdir("artifacts/location", { recursive: true });
-  location = { country_code: "JP", city: "東京都" };
+  location = "海外";
   await page.goto(base);
   await page.waitForFunction(
     () =>

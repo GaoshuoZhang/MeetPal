@@ -49,22 +49,7 @@ function App() {
   );
 }
 createRoot(document.getElementById("root")!).render(
-  <ConfigProvider
-    locale={zhCN}
-    theme={{
-      token: {
-        colorPrimary: "#a94718",
-        colorInfo: "#a94718",
-        colorBgLayout: "#f6f5f2",
-        borderRadius: 8,
-        fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", sans-serif',
-      },
-      components: {
-        Menu: { itemSelectedBg: "#fff0e6" },
-        Table: { headerBg: "#faf8f5" },
-      },
-    }}
-  >
+  <ConfigProvider locale={zhCN}>
     <App />
   </ConfigProvider>,
 );

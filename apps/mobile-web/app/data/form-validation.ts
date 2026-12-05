@@ -10,9 +10,12 @@ export const fieldSteps: Partial<Record<keyof Draft, string>> = {
   time: "time",
   duration: "time",
   place: "meeting",
+  placeLocation: "meeting",
+  contactByPhone: "meeting",
   recognition: "meeting",
   cycle: "cycle",
   destination: "destination",
+  destinationLocation: "destination",
   arrival: "destination",
   destinationRecognition: "destination-meeting",
   capacity: "participation",
@@ -53,7 +56,8 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
   }
   text("title", draft.kind === "team" ? "小队名" : "活动名", 60);
   text("description", "简短介绍", 500, draft.kind === "activity");
-  text("place", "公共集合点", 120);
+  text("place", "集合地点", 120);
+  if (!draft.placeLocation || draft.placeLocation.name !== draft.place) errors.place = "请搜索并选择地点。";
   if (!validTime(draft.time)) errors.time = "请选择有效的开始时间。";
   if (draft.kind === "team") {
     const max =
@@ -86,7 +90,7 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
         Number(draft.duration) > 999)
     )
       errors.duration = "预计时长需大于0且不超过999小时，也可以留空。";
-    text("recognition", "辨认方式", 120);
+    text("recognition", "辨认方式", 120, !draft.contactByPhone);
     text("cost", "费用说明", 120);
     text("effort", "体力说明", 120);
     if (
@@ -97,6 +101,7 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
       errors.capacity = "请填写1至99的整数人数。";
     if (draft.trip) {
       text("destination", "目的地", 120);
+      if (!draft.destinationLocation || draft.destinationLocation.name !== draft.destination) errors.destination = "请搜索并选择目的地。";
       if (!validTime(draft.arrival) || draft.arrival < draft.time)
         errors.arrival = "预计到达时间不能早于出发时间。";
       text(

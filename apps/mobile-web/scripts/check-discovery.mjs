@@ -13,12 +13,19 @@ try {
     latitude: 35.68,
     longitude: 139.69,
   };
-  await context.route("https://ipwho.is/**", (route) =>
-    route.fulfill({ json: { success: true, ...geo } }),
+  await context.route("**/api/v1/geo/location", (route) =>
+    route.fulfill({
+      json: {
+        locatedCity: geo.country_code === "CN" ? geo.city : "海外",
+        approximateCoordinates: {
+          latitude: geo.latitude,
+          longitude: geo.longitude,
+        },
+        scope: [],
+      },
+    }),
   );
-  await context.route("https://api.bigdatacloud.net/**", (route) =>
-    route.abort(),
-  );
+  await context.route("https://api.ipify.org/**", (route) => route.abort());
   const page = await context.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
@@ -28,16 +35,22 @@ try {
       document.querySelector('.city-trigger[aria-busy="false"] .city-name')
         ?.textContent === "海外",
   );
-  await page.getByText("您所在地区暂时没有邀约", { exact: true }).waitFor();
+  await page
+    .locator(".discovery-title")
+    .filter({ hasText: "清宁，不妨看看" })
+    .waitFor();
   await page.locator(".date-invitation").first().waitFor();
   assert.equal(await page.locator(".distance").count(), 0);
   await page.locator(".city-trigger").click();
   const options = await page
-    .getByLabel("选择城市")
+    .getByLabel("或者看看其他城市")
     .locator("option")
     .evaluateAll((nodes) => nodes.map((n) => n.value).filter(Boolean));
   assert.deepEqual(options, ["海口市"]);
-  assert.equal(await page.getByLabel("选择城市").inputValue(), "海口市");
+  assert.equal(
+    await page.getByLabel("或者看看其他城市").inputValue(),
+    "海口市",
+  );
   let fail = true;
   await page.route("**/api/v1/snapshot", (route) => {
     if (route.request().postDataJSON().city === "海口市" && fail) {
@@ -49,9 +62,7 @@ try {
   await page.getByRole("button", { name: "查看这个城市", exact: true }).click();
   await page.locator(".city-panel .error").waitFor();
   assert.equal(
-    await page
-      .getByRole("button", { name: "重新加载", exact: true })
-      .count(),
+    await page.getByRole("button", { name: "重新加载", exact: true }).count(),
     0,
   );
   assert.equal(await page.locator(".city-name").innerText(), "海外");
@@ -68,12 +79,20 @@ try {
     longitude: 109.5,
   };
   await page.reload();
-  await page.getByText("三亚市暂时没有邀约", { exact: true }).waitFor();
+  await page
+    .locator(".discovery-title")
+    .filter({ hasText: "清宁，不妨看看" })
+    .waitFor();
   await page.locator(".date-invitation").first().waitFor();
   assert.equal(await page.locator(".distance").count(), 0);
   assert.deepEqual(errors, []);
   await fs.mkdir("artifacts/location", { recursive: true });
-  await page.evaluate(async () => { await document.fonts.ready; await Promise.all(document.getAnimations().map(a => a.finished.catch(() => {}))); });
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await Promise.all(
+      document.getAnimations().map((a) => a.finished.catch(() => {})),
+    );
+  });
   await page.screenshot({
     path: "artifacts/location/sanya-recommendations.png",
   });

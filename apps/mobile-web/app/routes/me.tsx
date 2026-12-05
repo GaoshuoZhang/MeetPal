@@ -1,9 +1,11 @@
+import { Icon } from "../components/icons";
 import { useApp, apiRepository } from "../data/store";
 import { useState } from "react";
 import { LoginForm, Modal, Notice } from "../components/ui";
 import { residentName } from "../data/store";
 import { records } from "../data/domain";
 import { AppLink, PageTransition } from "../components/transitions";
+import { Avatar } from "../components/avatar";
 export default function Me() {
   const db = useApp(),
     teams = db.teams.filter((t) => t.members[db.identity]);
@@ -13,6 +15,7 @@ export default function Me() {
     <PageTransition>
       <div className="content-pad">
         <div className="person">
+          {db.identity && <Avatar value={db.profile?.avatar} />}
           <h1>
             {db.identity ? residentName(db.identity) : "先看看附近的邀约"}
           </h1>
@@ -22,9 +25,14 @@ export default function Me() {
               : "公开计划不用登录也能查看。"}
           </p>
         </div>
+        {db.identity && (
+          <AppLink className="btn secondary" to="/me/profile">
+            编辑个人资料
+          </AppLink>
+        )}
         {!db.identity && (
           <button className="btn" onClick={() => setLogin(true)}>
-            登录 / 创建账号
+            登录/注册
           </button>
         )}
         <AppLink className="nav-card" to="/me/teams">
@@ -33,7 +41,7 @@ export default function Me() {
             {teams.length ? ` · ${teams.length}个小队` : ""}
           </span>
           <span className="chevron" aria-hidden="true">
-            ›
+            <Icon name="next" />
           </span>
         </AppLink>
         <AppLink className="nav-card" to="/me/records">
@@ -42,7 +50,7 @@ export default function Me() {
             {records(db).length ? ` · ${records(db).length}场` : ""}
           </span>
           <span className="chevron" aria-hidden="true">
-            ›
+            <Icon name="next" />
           </span>
         </AppLink>
         <h2 className="section-heading">需要时，在这里找</h2>
@@ -51,7 +59,7 @@ export default function Me() {
             <b>消息与反馈</b>安排变化、反馈回执和处理进展
           </span>
           <span className="chevron" aria-hidden="true">
-            ›
+            <Icon name="next" />
           </span>
         </AppLink>
         <Notice error>{error}</Notice>
@@ -66,7 +74,7 @@ export default function Me() {
           </button>
         )}
         {login && (
-          <Modal title="登录老友来" close={() => setLogin(false)}>
+          <Modal title="登录/注册" close={() => setLogin(false)}>
             <LoginForm done={() => setLogin(false)} />
           </Modal>
         )}

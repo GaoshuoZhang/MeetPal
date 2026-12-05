@@ -33,8 +33,10 @@ try {
         ipCity: mode === "all-failed" ? undefined : "海口市",
       });
       if (mode === "ip-backup")
-        await context.route("https://ipwho.is/**", (route) =>
-          route.abort("failed"),
+        await context.route("**/api/v1/geo/location", (route) =>
+          route.request().postDataJSON().ip
+            ? route.fallback()
+            : route.fulfill({ json: { scope: [] } }),
         );
       if (["timeout", "unavailable", "unsupported"].includes(mode)) {
         await context.addInitScript((mode) => {
@@ -57,17 +59,15 @@ try {
         if (response.url().endsWith("/snapshot") && response.ok())
           snapshots.push(await response.json());
       });
-      // A stale manually chosen city must not suppress current GPS/IP detection.
-      await context.addInitScript(() =>
-        localStorage.setItem("meetpal-city", "三亚市"),
-      );
       await page.goto(base + (mode === "detail-entry" ? "/me" : "/"));
+      if (mode === "detail-entry")
+        await page.getByRole("link", { name: "活动", exact: true }).click();
       await page.waitForFunction(
         (failed) => {
           const trigger = document.querySelector(".city-trigger");
           return (
             trigger?.getAttribute("aria-busy") === "false" &&
-            trigger.textContent.trim() === (failed ? "定位失败" : "海口市")
+            trigger.textContent.trim() === (failed ? "选择城市" : "海口市")
           );
         },
         mode === "all-failed",
@@ -84,24 +84,17 @@ try {
       );
       if (mode !== "detail-entry" && latest.discoveryIds.length) {
         await page.waitForFunction(
-          (count) => document.querySelectorAll(".date-invitation").length === count,
-          latest.discoveryIds.length,
+          (count) =>
+            document.querySelectorAll(".date-invitation").length === count,
+          Math.min(latest.discoveryIds.length, 20),
         );
       }
       if (mode === "gps") {
         await page.locator(".distance").first().waitFor();
         assert((await page.locator(".distance").count()) > 0);
-        const distances = latest.discoveryIds.map(
-          (id) =>
-            [...latest.activities, ...latest.teams].find(
-              (item) => item.id === id,
-            ).distance,
-        );
-        assert(
-          distances.every(
-            (distance, index) =>
-              index === 0 || distance >= distances[index - 1],
-          ),
+        assert.match(
+          await page.locator(".sort-toggle").innerText(),
+          /即将发生/,
         );
       } else {
         assert.equal(await page.locator(".distance").count(), 0);

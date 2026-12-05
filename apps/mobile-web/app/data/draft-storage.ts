@@ -19,10 +19,36 @@ const strings = [
 function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
+function isVenue(value: unknown) {
+  if (value === undefined) return true;
+  if (!record(value)) return false;
+  return (
+    ["id", "name", "address", "city", "adcode"].every(
+      (key) => typeof value[key] === "string",
+    ) &&
+    ["province", "district", "township"].every(
+      (key) => value[key] === undefined || typeof value[key] === "string",
+    ) &&
+    typeof value.latitude === "number" &&
+    Number.isFinite(value.latitude) &&
+    Math.abs(value.latitude) <= 90 &&
+    typeof value.longitude === "number" &&
+    Number.isFinite(value.longitude) &&
+    Math.abs(value.longitude) <= 180 &&
+    ["gcj02", "wgs84"].includes(String(value.coordinateSystem))
+  );
+}
 function isDraft(value: unknown): value is Draft {
   if (!record(value) || !strings.every((key) => typeof value[key] === "string"))
     return false;
   if (value.kind !== "team" && value.kind !== "activity") return false;
+  if (
+    !isVenue(value.placeLocation) ||
+    !isVenue(value.destinationLocation) ||
+    (value.contactByPhone !== undefined &&
+      typeof value.contactByPhone !== "boolean")
+  )
+    return false;
   if (
     !Number.isInteger(value.step) ||
     Number(value.step) < 0 ||

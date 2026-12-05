@@ -8,7 +8,7 @@ try {
     hold = false,
     release;
   let started;
-  await c.route("https://ipwho.is/**", async (r) => {
+  await c.route("**/api/v1/geo/location", async (r) => {
     lookups++;
     const result = city;
     if (hold) {
@@ -19,15 +19,13 @@ try {
     }
     await r.fulfill({
       json: {
-        success: true,
-        country_code: "CN",
-        city: result,
-        latitude: 20.04,
-        longitude: 110.32,
+        locatedCity: result,
+        approximateCoordinates: { latitude: 20.04, longitude: 110.32 },
+        scope: [],
       },
     });
   });
-  await c.route("https://api.bigdatacloud.net/**", (r) => r.abort());
+  await c.route("https://api.ipify.org/**", (r) => r.abort());
   const p = await c.newPage();
   p.setDefaultTimeout(8000);
   await p.goto("http://127.0.0.1:4311/");
@@ -41,6 +39,11 @@ try {
   });
   await p.locator(".city-name").getByText("三亚市", { exact: true }).waitFor();
   assert.equal(lookups, before + 1);
+  await p.locator(".city-trigger").click();
+  await p
+    .getByRole("button", { name: "当前在 三亚市 点击刷新定位", exact: true })
+    .waitFor();
+  await p.getByRole("button", { name: "关闭弹窗", exact: true }).click();
   console.log("PASS returning refreshes location and coalesces resume events");
   hold = true;
   city = "北京市";
@@ -48,7 +51,7 @@ try {
   await p.evaluate(() => window.dispatchEvent(new Event("focus")));
   await lookupStarted;
   await p.locator(".city-trigger").click();
-  await p.getByLabel("选择城市").selectOption("海口市");
+  await p.getByLabel("或者看看其他城市").selectOption("海口市");
   await p.getByRole("button", { name: "查看这个城市", exact: true }).click();
   await p.getByRole("dialog").waitFor({ state: "detached" });
   release();
@@ -68,13 +71,17 @@ try {
     permissions: ["geolocation"],
     geolocation: { latitude: 20.04, longitude: 110.32 },
   });
-  await gps.route("https://ipwho.is/**", (route) => route.abort());
-  await gps.route("https://api.bigdatacloud.net/**", (route) => {
-    const latitude = Number(
-      new URL(route.request().url()).searchParams.get("latitude"),
-    );
+  await gps.route("https://api.ipify.org/**", (route) => route.abort());
+  await gps.route("**/api/v1/geo/location", (route) => {
+    const { coordinates } = route.request().postDataJSON();
+    const latitude = coordinates?.latitude || 0;
     return route.fulfill({
-      json: { countryCode: "CN", city: latitude > 30 ? "上海市" : "海口市" },
+      json: {
+        locatedCity: latitude > 30 ? "上海市" : "海口市",
+        coordinates,
+        rawCoordinates: coordinates,
+        scope: [],
+      },
     });
   });
   const moved = await gps.newPage();

@@ -16,7 +16,7 @@ try {
     page.setDefaultTimeout(8000);
     const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
-    await page.goto(`${base}/me`);
+    await page.goto(`${base}/`);
     await page
       .locator('.city-trigger[aria-busy="false"] .city-name')
       .getByText("海口市", { exact: true })
@@ -29,9 +29,10 @@ try {
           .getByRole("button", { name: "使用大字号", exact: true })
           .click();
       for (const kind of ["login", "city"]) {
+        await page.goto(`${base}${kind === "login" ? "/me" : "/"}`);
         const trigger =
           kind === "login"
-            ? page.getByRole("button", { name: "登录 / 创建账号", exact: true })
+            ? page.getByRole("button", { name: "登录/注册", exact: true })
             : page.locator(".city-trigger");
         await page.locator(".screen-content").evaluate((el) => {
           el.scrollTop = 70;
@@ -112,22 +113,39 @@ try {
         );
         await page.keyboard.press("Shift+Tab");
         assert(
-          await dialog.evaluate((el) => el.contains(document.activeElement) || document.activeElement === document.body),
+          await dialog.evaluate(
+            (el) =>
+              el.contains(document.activeElement) ||
+              document.activeElement === document.body,
+          ),
           "focus cannot enter background controls",
         );
         await page.keyboard.press("Escape");
         await dialog.waitFor({ state: "detached" });
         assert.deepEqual(
-          await page
-            .locator(".screen-content")
-            .evaluate((el) => ({
-              scroll: el.scrollTop,
-              width: el.clientWidth,
-            })),
+          await page.locator(".screen-content").evaluate((el) => ({
+            scroll: el.scrollTop,
+            width: el.clientWidth,
+          })),
           before,
         );
         if (!touch)
           assert(await trigger.evaluate((el) => el === document.activeElement));
+        await activate(trigger);
+        await dialog.waitFor();
+        const bounds = await dialog.boundingBox();
+        // Dialog padding is inside; a drag ending on the backdrop must not dismiss.
+        await page.mouse.click(bounds.x + 3, bounds.y + 3);
+        assert.equal(await dialog.count(), 1);
+        await page.mouse.move(bounds.x + 3, bounds.y + 3);
+        await page.mouse.down();
+        await page.mouse.move(2, 2);
+        await page.mouse.up();
+        assert.equal(await dialog.count(), 1);
+        if (touch) await page.touchscreen.tap(2, 2);
+        else await page.mouse.click(2, 2);
+        await dialog.waitFor({ state: "detached" });
+        assert(await trigger.evaluate((el) => el === document.activeElement));
         console.log(
           `PASS ${touch ? "touch" : "keyboard"} / ${large ? "large" : "normal"} / ${kind}: transparent highlight, stable frames, scroll and focus`,
         );

@@ -1,3 +1,4 @@
+import { Icon } from "./icons";
 import {
   useLayoutEffect,
   useId,
@@ -5,44 +6,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { LoginForm } from "./login-form";
+export { LoginForm } from "./login-form";
 import { createPortal } from "react-dom";
 import { apiRepository, useApp } from "../data/store";
 import type { Database } from "../data/types";
 import { AppLink, SharedImage } from "./transitions";
 
-export function Icon({
-  name,
-}: {
-  name: "activities" | "start" | "me" | "back";
-}) {
-  return (
-    <svg
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      aria-hidden="true"
-    >
-      {name === "activities" ? (
-        <>
-          <rect x="4" y="5" width="16" height="16" rx="2" />
-          <path d="M8 3v4m8-4v4M4 11h16m-11 5h2m3 0h2" />
-        </>
-      ) : name === "start" ? (
-        <>
-          <circle cx="12" cy="12" r="9" />
-          <path d="M12 7v10M7 12h10" />
-        </>
-      ) : name === "me" ? (
-        <>
-          <circle cx="12" cy="8" r="4" />
-          <path d="M4 22v-3a8 8 0 0 1 16 0v3" />
-        </>
-      ) : (
-        <path d="m15 5-7 7 7 7" />
-      )}
-    </svg>
-  );
-}
 export function Modal({
   title,
   children,
@@ -55,11 +25,21 @@ export function Modal({
   busy?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  const backdropPress = useRef(false);
+  const outsideDialog = (dialog: HTMLDialogElement, x: number, y: number) => {
+    const bounds = dialog.getBoundingClientRect();
+    return (
+      x < bounds.left || x > bounds.right || y < bounds.top || y > bounds.bottom
+    );
+  };
   const titleId = useId();
   useLayoutEffect(() => {
     const el = ref.current!;
     const trigger = document.activeElement as HTMLElement | null;
     el.showModal();
+    el.querySelector<HTMLElement>(".modal-heading h2")?.focus({
+      preventScroll: true,
+    });
     return () => {
       el.close();
       if (trigger?.isConnected) trigger.focus({ preventScroll: true });
@@ -70,6 +50,24 @@ export function Modal({
       ref={ref}
       className="modal"
       aria-labelledby={titleId}
+      onPointerDown={(event) => {
+        backdropPress.current =
+          event.isPrimary &&
+          event.button === 0 &&
+          event.target === event.currentTarget &&
+          outsideDialog(event.currentTarget, event.clientX, event.clientY);
+      }}
+      onPointerCancel={() => {
+        backdropPress.current = false;
+      }}
+      onClick={(event) => {
+        const dismiss =
+          backdropPress.current &&
+          event.target === event.currentTarget &&
+          outsideDialog(event.currentTarget, event.clientX, event.clientY);
+        backdropPress.current = false;
+        if (dismiss && !busy) close();
+      }}
       onCancel={(event) => {
         event.preventDefault();
         if (!busy) close();
@@ -89,7 +87,7 @@ export function Modal({
           disabled={busy}
           onClick={close}
         >
-          ×
+          <Icon name="close" />
         </button>
       </div>
       {children}
@@ -142,7 +140,7 @@ export function Empty({
         看看附近的邀约
       </AppLink>
       {open && (
-        <Modal title="登录后继续查看" close={() => setOpen(false)}>
+        <Modal title="登录/注册" close={() => setOpen(false)}>
           <LoginForm done={() => setOpen(false)} />
         </Modal>
       )}
@@ -232,7 +230,7 @@ export function useAction(onError?: (error: unknown) => boolean | void) {
     execute(action, success, after);
   }
   const dialog = pending && (
-    <Modal title="先认识一下您" close={() => setPending(null)}>
+    <Modal title="登录/注册" close={() => setPending(null)}>
       <LoginForm
         done={() => {
           pending();
@@ -261,124 +259,4 @@ export function useAction(onError?: (error: unknown) => boolean | void) {
       </>
     ),
   };
-}
-
-export function LoginForm({ done }: { done: () => void }) {
-  const [mode, setMode] = useState<"login" | "register">("login");
-  const [visible, setVisible] = useState(false);
-  const passwordId = useId(),
-    usernameHint = useId();
-  const [username, setUsername] = useState(""),
-    [password, setPassword] = useState(""),
-    [name, setName] = useState(""),
-    [error, setError] = useState(""),
-    [busy, setBusy] = useState(false);
-  return (
-    <form
-      onSubmit={async (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (busy) return;
-        setBusy(true);
-        setError("");
-        try {
-          await apiRepository.login(
-            username,
-            password,
-            mode === "register" ? name : undefined,
-          );
-          done();
-        } catch (err) {
-          setError((err as Error).message);
-        } finally {
-          setBusy(false);
-        }
-      }}
-    >
-      <p className="form-intro">
-        {mode === "login"
-          ? "登录后可以加入小队、报名活动，找回自己的安排。"
-          : "留一个称呼，之后邻居就知道怎么叫您了。"}
-      </p>
-      {mode === "register" && (
-        <label className="field">
-          您的称呼
-          <input
-            name="nickname"
-            autoComplete="nickname"
-            value={name}
-            maxLength={30}
-            required
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-      )}
-      <label className="field">
-        账号
-        <small id={usernameHint}>3–64位，可用字母、数字、下划线及 . @ -</small>
-        <input
-          name="username"
-          aria-describedby={usernameHint}
-          spellCheck={false}
-          autoCapitalize="none"
-          autoComplete="username"
-          inputMode="text"
-          value={username}
-          pattern={"[a-zA-Z0-9_.@\\-]{3,64}"}
-          required
-          onChange={(e) => setUsername(e.target.value)}
-        />
-      </label>
-      <label className="field">
-        密码<small>至少8位，请不要与其他网站共用</small>
-        <input
-          id={passwordId}
-          name="password"
-          type={visible ? "text" : "password"}
-          autoComplete={mode === "login" ? "current-password" : "new-password"}
-          minLength={8}
-          maxLength={128}
-          value={password}
-          required
-          onChange={(e) => setPassword(e.target.value)}
-        />
-      </label>
-      <button
-        className="inline-control"
-        type="button"
-        aria-controls={passwordId}
-        aria-pressed={visible}
-        onClick={() => setVisible(!visible)}
-      >
-        {visible ? "隐藏输入内容" : "显示输入内容"}
-      </button>
-      <details className="account-help">
-        <summary>账号使用说明</summary>
-        <p>
-          请使用注册时设置的账号登录。账号与显示的称呼可能不同；目前不支持短信或邮箱找回，请妥善保存账号信息。
-        </p>
-      </details>
-      <Notice error>{error}</Notice>
-      <div className="actions">
-        <button className="btn" disabled={busy}>
-          {busy
-            ? "请稍等…"
-            : mode === "login"
-              ? "登录并继续"
-              : "创建账号并继续"}
-        </button>
-        <button
-          className="btn quiet"
-          type="button"
-          disabled={busy}
-          onClick={() => {
-            setMode(mode === "login" ? "register" : "login");
-            setError("");
-          }}
-        >
-          {mode === "login" ? "第一次来，创建账号" : "已有账号，去登录"}
-        </button>
-      </div>
-    </form>
-  );
 }

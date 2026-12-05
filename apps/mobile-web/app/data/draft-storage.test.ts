@@ -29,6 +29,16 @@ test("damaged and cross-account draft storage cannot break a form", () => {
   };
   const raw = JSON.stringify({ "guest:team": draft, "someone:team": draft });
   assert.deepEqual(parseDrafts(raw, ""), { "guest:team": draft });
+  for (const extra of [
+    { placeLocation: { name: { unexpected: true } } },
+    { destinationLocation: null },
+    { contactByPhone: "true" },
+  ]) {
+    assert.deepEqual(
+      parseDrafts(JSON.stringify({ "guest:team": { ...draft, ...extra } }), ""),
+      {},
+    );
+  }
   for (const cycle of [
     null,
     {},

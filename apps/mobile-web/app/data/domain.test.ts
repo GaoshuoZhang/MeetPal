@@ -6,6 +6,7 @@ test("repeating an unchanged pending team edit creates only one proposal", () =>
   const db = createSeed(),
     team = db.teams.find((t) => t.id === "fishing")!;
   const plan = { ...teamPlan(team), title: "周末钓鱼小队" };
+  db.proposals = [];
   editTeam(db, team.id, plan, team.version);
   editTeam(db, team.id, plan, team.version);
   assert.equal(
@@ -38,6 +39,34 @@ import {
   voteReason,
 } from "@meetpal/domain";
 import type { Draft } from "./types.ts";
+
+test("unchanged venue JSON key order does not propose a location edit", () => {
+  const db = createSeed(),
+    team = db.teams.find((t) => t.id === "fishing")!;
+  team.placeLocation = {
+    id: "poi",
+    name: team.place,
+    address: "地址",
+    city: "海口市",
+    adcode: "460105",
+    latitude: 20,
+    longitude: 110,
+    coordinateSystem: "gcj02",
+  };
+  const plan = teamPlan(team);
+  db.proposals = [];
+  plan.placeLocation = Object.fromEntries(
+    Object.entries(plan.placeLocation!).reverse(),
+  ) as typeof team.placeLocation;
+  assert.throws(
+    () => editTeam(db, team.id, plan, team.version),
+    /资料没有变化/,
+  );
+  plan.title = "只改队名";
+  editTeam(db, team.id, plan, team.version);
+  const proposal = db.proposals.find((p) => p.after.title === plan.title)!;
+  assert.deepEqual(Object.keys(proposal.after), ["title"]);
+});
 
 test("calendar uses Shanghai dates and skips nonexistent Gregorian dates", () => {
   assert.equal(localDate("2026-12-04T17:00:00Z"), "2026-12-05");
@@ -115,12 +144,25 @@ test("four member threshold is one; candidate eligibility is evaluated at vote t
   assert.equal(t.time, "10:00");
   assert.equal(p.status, "approved");
 });
-test("15 member votes allow changing unsure, freeze at five and invalidate conflicting proposals", () => {
+test("pending proposal blocks other edits, including when members drop to three", () => {
+  const s = createSeed(), t = s.teams.find((t) => t.id === "fishing")!;
+  for (const identity of ["zhang", "li"]) {
+    s.identity = identity;
+    assert.throws(() => editTeam(s, t.id, { ...teamPlan(t), time: "09:00" }, t.version), /待当前提议完成/);
+  }
+  t.members = Object.fromEntries(Object.entries(t.members).filter(([id]) => ["zhang", "lin", "li"].includes(id)));
+  assert.throws(() => editTeam(s, t.id, { ...teamPlan(t), time: "09:00" }, t.version), /待当前提议完成/);
+  assert.equal(t.time, "07:30");
+  s.proposals[0].status = "rejected";
+  assert.equal(editTeam(s, t.id, { ...teamPlan(t), time: "09:00" }, t.version), "updated");
+});
+
+test("15 member votes freeze at five and invalidate legacy conflicting proposals", () => {
   const s = createSeed(),
     p = s.proposals[0],
     t = s.teams[1];
-  editTeam(s, t.id, { ...teamPlan(t), time: "09:00" }, t.version);
-  const conflicting = s.proposals[0];
+  const conflicting = { ...structuredClone(p), id: "legacy-proposal", after: { time: "09:00" } };
+  s.proposals.push(conflicting);
   vote(s, p.id, "unsure");
   assert.equal(p.status, "pending");
   vote(s, p.id, "yes");

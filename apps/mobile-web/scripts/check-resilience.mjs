@@ -43,7 +43,7 @@ try {
       .count()) === 1,
   );
   await page.locator(".city-trigger").click();
-  await page.getByLabel("选择城市").selectOption("海口市");
+  await page.getByLabel("或者看看其他城市").selectOption("海口市");
   await page.getByRole("button", { name: "查看这个城市", exact: true }).click();
   await page.locator("dialog").waitFor({ state: "detached" });
   await page
@@ -60,10 +60,10 @@ try {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 20.047, longitude: 110.263 });
   await page.locator(".city-trigger").click();
-  await page.getByRole("button", { name: "定位附近", exact: true }).click();
+  await page.getByRole("button", { name: /点击刷新定位|点击获取当前位置/ }).click();
   await page.locator("dialog").waitFor({ state: "detached" });
-  await page.locator(".distance").filter({ hasText: "附近活动" }).waitFor();
-  check("near destination card shows nearby activity", true);
+  await page.locator(".distance").filter({ hasText: "距目的地" }).waitFor();
+  check("near destination card shows destination distance only", true);
   await page.getByRole("button", { name: "使用大字号", exact: true }).click();
   for (const width of [320, 393]) {
     await page.setViewportSize({ width, height: 852 });
@@ -83,7 +83,7 @@ try {
   await page.locator("dialog").waitFor();
   check(
     "guest action opens accessible login dialog",
-    (await page.getByRole("dialog", { name: "先认识一下您" }).count()) === 1,
+    (await page.getByRole("dialog", { name: "登录/注册" }).count()) === 1,
   );
   await page.screenshot({
     path: "artifacts/connected-login-large.png",

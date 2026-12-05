@@ -66,13 +66,11 @@ try {
   await page.getByRole("button", { name: "开始填写", exact: true }).waitFor();
   await page.getByRole("button", { name: "开始填写", exact: true }).click();
   let loginIdentity = "review-alice";
-  await context.route("**/api/v1/auth/login", (route) => {
+  await context.route("**/api/v1/auth/demo-login", (route) => {
     snapshot.identity = loginIdentity;
     return route.fulfill({ json: { ok: true } });
   });
-  await page.getByLabel("账号", { exact: false }).fill("review-user");
-  await page.getByLabel("密码", { exact: false }).fill("review-password");
-  await page.getByRole("button", { name: "登录并继续", exact: true }).click();
+  await page.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(
     await page.getByLabel("小队名", { exact: true }).inputValue(),
@@ -92,9 +90,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.getByRole("button", { name: "开始填写", exact: true }).click();
   loginIdentity = "review-new";
-  await page.getByLabel("账号", { exact: false }).fill("review-user");
-  await page.getByLabel("密码", { exact: false }).fill("review-password");
-  await page.getByRole("button", { name: "登录并继续", exact: true }).click();
+  await page.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }).click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
 
   assert.equal(
@@ -130,7 +126,7 @@ try {
   assert((await card.locator(".indexed-time").innerText()).includes(trip.time));
   assert(
     (await card.locator(".distance").innerText()).includes(
-      "附近活动 · 距目的地",
+      "距目的地",
     ),
   );
   assert((await card.innerText()).includes("需在出发点集合"));

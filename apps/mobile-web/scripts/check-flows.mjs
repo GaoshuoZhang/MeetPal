@@ -1,5 +1,5 @@
 import { chromium } from "playwright";
-import { mockLocationServices } from "./location-fixture.mjs";
+import { mockLocationServices, mockVenueSearch } from "./location-fixture.mjs";
 import { createRequire } from "node:module";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
@@ -18,12 +18,7 @@ fixtureAction("prepare");
 const f = JSON.parse(
   await fs.readFile("artifacts/browser-fixture.json", "utf8"),
 );
-const accounts = JSON.parse(
-  await fs.readFile(
-    new URL("../../../.seed-accounts.json", import.meta.url),
-    "utf8",
-  ),
-);
+
 const env = Object.fromEntries(
   (await fs.readFile(new URL("../../../.env", import.meta.url), "utf8"))
     .split(/\r?\n/)
@@ -41,6 +36,7 @@ const base = process.env.MEETPAL_URL || "http://127.0.0.1:4311",
 const c = await browser.newContext({ viewport: { width: 393, height: 852 } }),
   page = await c.newPage();
 await mockLocationServices(c);
+await mockVenueSearch(c);
 page.setDefaultTimeout(10000);
 const errors = [],
   checks = [];
@@ -50,20 +46,53 @@ const check = (name, value) => {
   checks.push(name);
   console.log("PASS", name);
 };
-const next = () =>
-  page.getByRole("button", { name: "下一步", exact: true }).click();
+const next = async () => {
+  const previous = await page.locator(".form-step").innerText();
+  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.waitForFunction(
+    (text) => document.querySelector(".form-step")?.textContent !== text,
+    previous,
+  );
+};
 const go = async (route, p = page) => {
   await p.goto(base + route, { waitUntil: "networkidle" });
   await p.locator(".app").waitFor();
 };
+async function pickVenue(label, name) {
+  await page.getByRole("button", { name: label, exact: true }).click();
+  const modal = page.getByRole("dialog");
+  await modal.getByLabel("地点名称", { exact: true }).fill(name);
+  await modal.getByRole("button", { name: "搜索", exact: true }).click();
+  await modal.locator(".venue-results button").first().click();
+}
+async function customChoice(label, value) {
+  await page
+    .locator("fieldset")
+    .filter({ has: page.locator("legend", { hasText: label }) })
+    .getByRole("button", { name: "另行说明", exact: true })
+    .click();
+  await page.getByLabel(`${label}（另行说明）`, { exact: true }).fill(value);
+}
 try {
   await go("/me");
-  await page.getByRole("button", { name: "登录 / 创建账号" }).click();
-  await page.getByRole("button", { name: "第一次来，创建账号" }).click();
-  await page.getByLabel("您的称呼").fill("浏览器验证居民");
-  await page.getByLabel("账号", { exact: false }).fill(f.username);
-  await page.getByLabel("密码", { exact: false }).fill(f.password);
-  await page.getByRole("button", { name: "创建账号并继续" }).click();
+  await page.getByRole("button", { name: "登录/注册" }).click();
+  // Provider calls are simulated; registration and business writes use the real API.
+  await c.route("**/api/v1/auth/sms/challenges", (r) =>
+    r.fulfill({
+      json: { challengeId: f.challengeId, retryAfter: 60, expiresIn: 300 },
+    }),
+  );
+  await c.route("**/api/v1/auth/sms/verify", (r) =>
+    r.fulfill({
+      json: { status: "nickname_required", registrationTicket: f.ticket },
+    }),
+  );
+  await page.getByLabel("手机号", { exact: true }).fill(f.username);
+  await page.getByRole("button", { name: "发送验证码", exact: true }).click();
+  await page.getByLabel("验证码", { exact: true }).fill("123456");
+  await page.getByRole("button", { name: "验证并继续", exact: true }).click();
+  await page.getByLabel("昵称", { exact: true }).fill("浏览器验证居民");
+  await page.getByRole("button", { name: "完成注册", exact: true }).click();
   await page
     .getByRole("heading", { name: "浏览器验证居民", exact: true })
     .waitFor();
@@ -72,7 +101,7 @@ try {
   await page.getByRole("button", { name: "开始填写" }).click();
   await page.getByLabel("小队名", { exact: true }).fill(f.title + "小队");
   await next();
-  await page.getByLabel("公共集合点", { exact: true }).selectOption("邻里中心");
+  await pickVenue("集合地点", "邻里中心");
   await next();
   await page.getByLabel("多久见一次").selectOption("daily");
   await next();
@@ -86,7 +115,7 @@ try {
   check(
     "new creator observes seven-day edit wait",
     await page
-      .getByRole("button", { name: "修改小队资料", exact: true })
+      .getByRole("button", { name: "提议更正小队信息", exact: true })
       .isDisabled(),
   );
   await go("/start/activity");
@@ -94,21 +123,19 @@ try {
   await page.getByLabel("活动名", { exact: true }).fill(f.title + "出游");
   await page.getByLabel("简短介绍").fill("联调浏览器完整发布与报名流程。");
   await next();
-  await page.getByLabel("预计时长", { exact: false }).fill("1.5");
+  await customChoice("预计时长（选填）", "1.5");
   await next();
-  await page.getByLabel("公共集合点", { exact: true }).selectOption("邻里中心");
-  await page.getByLabel("怎样认出您", { exact: false }).fill("戴蓝帽子");
+  await pickVenue("集合地点", "邻里中心");
+  await customChoice("怎样认出您", "戴蓝帽子");
   await page.getByText("这是一次出游，还要前往另一个目的地").click();
   await next();
-  await page.getByLabel("目的地", { exact: true }).selectOption("海湾观景台");
+  await pickVenue("目的地", "海湾观景台");
   await next();
-  await page
-    .getByLabel("目的地怎样会合", { exact: false })
-    .fill("观景台入口见");
+  await customChoice("目的地怎样会合", "观景台入口见");
   await next();
-  await page.getByLabel("可报名人数").fill("2");
-  await page.getByLabel("行走或体力说明", {exact:true}).fill("轻松慢走，可随时休息");
-  await page.getByLabel("费用说明", {exact:true}).fill("免费，交通自理");
+  await customChoice("可报名人数", "2");
+  await customChoice("行走或体力说明", "轻松慢走，可随时休息");
+  await customChoice("费用说明", "免费，交通自理");
   await next();
   await page.getByRole("button", { name: "确认发布活动" }).click();
   await page.waitForURL(/\/activities\/[^/]+$/);
@@ -130,14 +157,10 @@ try {
   participant.setDefaultTimeout(10000);
   participant.on("pageerror", (e) => errors.push(e.message));
   await go("/me", participant);
-  await participant.getByRole("button", { name: "登录 / 创建账号" }).click();
+  await participant.getByRole("button", { name: "登录/注册" }).click();
   await participant
-    .getByLabel("账号", { exact: false })
-    .fill(accounts.lin.username);
-  await participant
-    .getByLabel("密码", { exact: false })
-    .fill(accounts.lin.password);
-  await participant.getByRole("button", { name: "登录并继续" }).click();
+    .getByRole("button", { name: "林阿姨 · 演示", exact: true })
+    .click();
   await participant
     .getByRole("heading", { name: "林阿姨", exact: true })
     .waitFor();
@@ -179,7 +202,7 @@ try {
   await page.waitForURL("**/me/teams");
   await page.getByRole("heading", { name: f.title + "小队更新" }).waitFor();
   check("eligible member edits small team through wizard", true);
-  await page.setViewportSize({ width: 1440, height: 1000 });
+  await page.setViewportSize({ width: 1920, height: 1080 });
   await page.goto("http://127.0.0.1:4312", { waitUntil: "networkidle" });
   await page.getByLabel("用户名", { exact: true }).fill(env.ADMIN_USERNAME);
   await page.getByLabel("密码", { exact: true }).fill(env.ADMIN_PASSWORD);
@@ -199,7 +222,11 @@ try {
   check("operator reply is delivered to resident inbox", true);
   await page.getByRole("menuitem", { name: "小队管理", exact: true }).click();
   await page.getByLabel("搜索当前列表").fill(f.title);
-  await page.getByRole("row").filter({hasText:f.title+"小队更新"}).getByRole("button", { name: "暂停展示", exact: true }).click();
+  await page
+    .getByRole("row")
+    .filter({ hasText: f.title + "小队更新" })
+    .getByRole("button", { name: "暂停展示", exact: true })
+    .click();
   await page.getByLabel("处理原因").fill("浏览器验证暂停展示");
   await page.getByRole("button", { name: "确认并保存" }).click();
   await page.getByRole("button", { name: "恢复展示", exact: true }).waitFor();

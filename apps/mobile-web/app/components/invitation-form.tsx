@@ -1,8 +1,14 @@
+import { FormFooter } from "./form-footer";
+import { VenuePicker } from "./venue-picker";
+import { QuickChoice } from "./quick-choice";
+import { RightOutlined } from "@ant-design/icons";
 import {
   startTransition,
   addTransitionType,
   useEffect,
   useRef,
+  useId,
+  type ReactNode,
   useState,
   ViewTransition,
 } from "react";
@@ -41,6 +47,7 @@ function newDraft(kind: Draft["kind"], now: string, team?: Team): FormDraft {
     title: team?.title || "",
     description: team?.description || "",
     place: team?.place || "",
+    placeLocation: team?.placeLocation,
     time: team?.time || "09:00",
     date: localDate(new Date(Date.parse(now) + 86_400_000).toISOString()),
     cycle: team
@@ -73,6 +80,10 @@ export default function InvitationForm({
   const [draft, setDraft] = useState<FormDraft>(
     () => apiRepository.getDraft(key) || newDraft(kind, db.now, team),
   );
+  const formId = useId();
+  const [cloudReady, setCloudReady] = useState(!db.identity);
+  const cloudReadyRef = useRef(cloudReady);
+  cloudReadyRef.current = cloudReady;
   const latest = useRef(draft),
     completed = useRef(false);
   const [error, setError] = useState("");
@@ -81,12 +92,38 @@ export default function InvitationForm({
   const [keepFields, setKeepFields] = useState<string[]>([]);
   const form = useRef<HTMLFormElement>(null);
   function save() {
-    if (!completed.current) apiRepository.saveDraft(key, latest.current);
+    if (cloudReadyRef.current && !completed.current)
+      apiRepository.saveDraft(key, latest.current);
   }
+  useEffect(() => {
+    if (!db.identity) {
+      setCloudReady(true);
+      return;
+    }
+    let active = true;
+    setCloudReady(false);
+    void apiRepository
+      .loadCloudDraft(key)
+      .then((saved) => {
+        if (active && saved) {
+          latest.current = saved;
+          setDraft(saved);
+        }
+      })
+      .catch((e) => {
+        if (active) setError((e as Error).message);
+      })
+      .finally(() => {
+        if (active) setCloudReady(true);
+      });
+    return () => {
+      active = false;
+    };
+  }, [key]);
   useEffect(() => {
     const timer = setTimeout(save, 250);
     return () => clearTimeout(timer);
-  }, [draft, key]);
+  }, [draft, key, cloudReady]);
   useEffect(() => {
     const onExit = () => save();
     window.addEventListener("beforeunload", onExit);
@@ -208,6 +245,7 @@ export default function InvitationForm({
                 title: draft.title.trim(),
                 description: draft.description.trim(),
                 place: draft.place.trim(),
+                placeLocation: draft.placeLocation,
                 time: draft.time,
                 cycle: draft.cycle,
               },
@@ -217,6 +255,7 @@ export default function InvitationForm({
         if (!team) id = String(result);
         completed.current = true;
         apiRepository.saveDraft(key);
+        void apiRepository.removeCloudDraft(key, draft.id).catch(() => {});
       },
       "",
       () => {
@@ -247,79 +286,124 @@ export default function InvitationForm({
     hint?: string,
   ) => (
     <Field name={name} label={label} hint={hint} error={fieldErrors[name]}>
-      {(attributes) =>
-        name === "place" || name === "destination" ? (
-          <select
-            {...attributes}
-            required
-            value={String(draft[name] || "")}
-            onChange={(e) => update({ [name]: e.target.value })}
-          >
-            <option value="">选择公共地点</option>
-            {db.places?.map((p) => (
-              <option key={p.id} value={p.name}>
-                {p.name} · {p.city}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <input
-            {...attributes}
-            type={type}
-            required={required}
-            value={String(draft[name] ?? "")}
-            step={name === "duration" ? "any" : undefined}
-            min={
-              name === "capacity"
-                ? 1
-                : name === "duration"
-                  ? 0.01
-                  : name === "date"
-                    ? localDate(db.now)
-                    : undefined
-            }
-            max={
-              name === "capacity" ? 99 : name === "duration" ? 999 : undefined
-            }
-            maxLength={
-              name === "title"
-                ? 60
-                : [
-                      "recognition",
-                      "destinationRecognition",
-                      "effort",
-                      "cost",
-                    ].includes(name)
-                  ? 120
+      {(attributes) => (
+        <input
+          {...attributes}
+          type={type}
+          required={required}
+          value={String(draft[name] ?? "")}
+          step={name === "duration" ? "any" : undefined}
+          min={
+            name === "capacity"
+              ? 1
+              : name === "duration"
+                ? 0.01
+                : name === "date"
+                  ? localDate(db.now)
                   : undefined
-            }
-            inputMode={
-              type === "number"
-                ? name === "capacity"
-                  ? "numeric"
-                  : "decimal"
+          }
+          max={name === "capacity" ? 99 : name === "duration" ? 999 : undefined}
+          maxLength={
+            name === "title"
+              ? 60
+              : [
+                    "recognition",
+                    "destinationRecognition",
+                    "effort",
+                    "cost",
+                  ].includes(name)
+                ? 120
                 : undefined
-            }
-            onChange={(e) => update({ [name]: e.target.value })}
-          />
-        )
-      }
+          }
+          inputMode={
+            type === "number"
+              ? name === "capacity"
+                ? "numeric"
+                : "decimal"
+              : undefined
+          }
+          onChange={(e) => update({ [name]: e.target.value })}
+        />
+      )}
     </Field>
   );
   const plan: TeamPlan = {
     title: draft.title,
     description: draft.description,
     place: draft.place,
+    placeLocation: draft.placeLocation,
     time: draft.time,
     cycle: draft.cycle,
   };
+  const quick = (
+    name:
+      | "capacity"
+      | "effort"
+      | "cost"
+      | "recognition"
+      | "destinationRecognition"
+      | "duration",
+    label: string,
+    values: string[],
+    numeric = false,
+    optional = false,
+  ) => (
+    <QuickChoice
+      key={name}
+      name={name}
+      label={label}
+      value={String(draft[name])}
+      error={fieldErrors[name]}
+      numeric={numeric}
+      optional={optional}
+      options={values.map((value) => ({
+        value,
+        label: numeric
+          ? `${value}${name === "capacity" ? "人" : "小时"}`
+          : value,
+      }))}
+      onChange={(value) => update({ [name]: value })}
+    />
+  );
+  const review = (label: string, value: ReactNode, target: string) => (
+    <button
+      type="button"
+      className="preview-row"
+      onClick={() => {
+        setReturnToPreview(true);
+        setError("");
+        setFieldErrors({});
+        update({ step: steps.indexOf(target) });
+      }}
+    >
+      <span>
+        <small>{label}</small>
+        {value}
+      </span>
+      <RightOutlined aria-hidden />
+    </button>
+  );
+  function saveAndExit() {
+    action.run(
+      async () => {
+        await apiRepository.saveCloudDraft(key, latest.current);
+      },
+      "",
+      () =>
+        navigate("/start", {
+          replace: true,
+          state: { result: "草稿已保存，下次可以接着填写。" },
+        }),
+    );
+  }
   const nextDate =
     draft.cycle.kind === "daily" || draft.cycle.days.length
       ? nextDates(draft.cycle, draft.time, db.now, 1)[0]
       : undefined;
+  const pendingTeamProposal = team && db.proposals.some((p) => p.teamId === team.id && p.status === "pending");
   if (
     team &&
-    (!db.identity || !eligible(team, db.identity, db.now) || team.hidden)
+    (!db.identity || !eligible(team, db.identity, db.now) || team.hidden || pendingTeamProposal)
   )
     return (
       <div className="content-pad">
@@ -330,7 +414,9 @@ export default function InvitationForm({
               ? "登录后修改小队资料"
               : team.hidden
                 ? "小队暂停展示，暂不能修改"
-                : "加入满7天后可以修改"
+                : pendingTeamProposal
+                  ? "待当前提议完成"
+                  : "加入满7天后可以修改"
           }
         >
           <p>已保留您的填写。请回小队详情查看何时可以修改。</p>
@@ -339,7 +425,13 @@ export default function InvitationForm({
     );
   if (team && draft.version !== team.version) {
     const changed = (Object.keys(teamPlan(team)) as (keyof TeamPlan)[]).filter(
-      (k) => JSON.stringify(team[k]) !== JSON.stringify(draft[k]),
+      (k) =>
+        k !== "placeLocation" &&
+        (k === "place"
+          ? team.place !== draft.place ||
+            JSON.stringify(team.placeLocation) !==
+              JSON.stringify(draft.placeLocation)
+          : JSON.stringify(team[k]) !== JSON.stringify(draft[k])),
     );
     return (
       <PageTransition>
@@ -353,6 +445,13 @@ export default function InvitationForm({
               <h2>{fieldNames[k]}</h2>
               <p>当前：{changeValue(k, team[k]) || "未填写"}</p>
               <p>草稿：{changeValue(k, draft[k]) || "未填写"}</p>
+              {k === "place" && (
+                <p className="muted">
+                  当前地址：{team.placeLocation?.address || "未填写"}
+                  <br />
+                  草稿地址：{draft.placeLocation?.address || "未填写"}
+                </p>
+              )}
               <label className="choice">
                 <input
                   type="checkbox"
@@ -381,6 +480,8 @@ export default function InvitationForm({
                 };
                 for (const k of keepFields as (keyof TeamPlan)[])
                   Object.assign(merged, { [k]: draft[k] });
+                if (keepFields.includes("place"))
+                  merged.placeLocation = draft.placeLocation;
                 merged.step = draftSteps(merged).indexOf("preview");
                 update(merged);
                 setKeepFields([]);
@@ -431,6 +532,7 @@ export default function InvitationForm({
           }}
         >
           <form
+            id={formId}
             className="invitation-form"
             autoComplete="off"
             ref={form}
@@ -451,8 +553,13 @@ export default function InvitationForm({
                       : "约好这次见面的时间和地点，告诉大家怎样找到您。"}
                 </p>
                 <p className="notice">
-                  每一步只填几项，草稿会自动保存。中途退出后，也能回来接着填。
+                  填写内容会暂存在这台设备。核对时也可以选择“先存草稿，不发布”，下次登录后继续。
                 </p>
+                {!team && !db.identity ? (
+                  <p className="notice">
+                    发布需要先登录。点「开始填写」后，会先请您登录或创建账号。
+                  </p>
+                ) : null}
               </>
             ) : null}
             {current === "content" ? (
@@ -479,48 +586,53 @@ export default function InvitationForm({
               <>
                 {field("date", "活动日期", "date")}
                 {field("time", "开始时间", "time")}
-                {field(
+                {quick(
                   "duration",
-                  "预计时长（选填，小时）",
-                  "number",
-                  false,
-                  "例如1.5小时，不确定可以留空。",
+                  "预计时长（选填）",
+                  ["1", "2", "3"],
+                  true,
+                  true,
                 )}
               </>
             ) : null}
             {current === "meeting" ? (
               <>
-                {field(
-                  "place",
-                  "公共集合点",
-                  "text",
-                  true,
-                  "选择公共地点；具体入口可在介绍中补充。",
-                )}
-                <div className="settings-options" aria-label="常用集合点">
-                  {(db.places || [])
-                    .slice(0, 2)
-                    .map((p) => p.name)
-                    .map((place) => (
-                      <button
-                        type="button"
-                        key={place}
-                        onClick={() => update({ place })}
-                      >
-                        {place}
-                      </button>
-                    ))}
-                </div>
+                <VenuePicker
+                  name="place"
+                  label="集合地点"
+                  value={draft.placeLocation}
+                  error={fieldErrors.place}
+                  onChange={(v) => update({ place: v.name, placeLocation: v })}
+                />
                 {kind === "team" ? (
                   field("time", "开始时间", "time")
                 ) : (
                   <>
-                    {field(
+                    {quick(
                       "recognition",
                       "怎样认出您",
-                      "text",
-                      true,
-                      "例如：戴米色遮阳帽，在入口长椅旁等。",
+                      ["在入口处等候", "在服务台旁等候", "手持活动名称牌"],
+                      false,
+                      !!draft.contactByPhone,
+                    )}
+                    <label className="choice">
+                      <input
+                        type="checkbox"
+                        name="contactByPhone"
+                        checked={!!draft.contactByPhone}
+                        onChange={(e) =>
+                          update({ contactByPhone: e.target.checked })
+                        }
+                      />
+                      <span>
+                        与您电话联系
+                        <small>报名者可在活动开始前1小时查看您的电话。</small>
+                      </span>
+                    </label>
+                    {draft.contactByPhone && !db.profile?.phone && (
+                      <p className="notice">
+                        发布前，请先在“我的 → 个人资料”中绑定手机号。
+                      </p>
                     )}
                     <label className="choice">
                       <input
@@ -558,7 +670,15 @@ export default function InvitationForm({
             ) : null}
             {current === "destination" ? (
               <>
-                {field("destination", "目的地")}
+                <VenuePicker
+                  name="destination"
+                  label="目的地"
+                  value={draft.destinationLocation}
+                  error={fieldErrors.destination}
+                  onChange={(v) =>
+                    update({ destination: v.name, destinationLocation: v })
+                  }
+                />
                 {field("arrival", "预计到达时间", "time")}
               </>
             ) : null}
@@ -576,134 +696,138 @@ export default function InvitationForm({
                   <span>也可以自行前往目的地会合</span>
                 </label>
                 {draft.allowDestination
-                  ? field(
-                      "destinationRecognition",
-                      "目的地怎样会合",
-                      "text",
-                      true,
-                      "写清具体位置和辨认方式。",
-                    )
+                  ? quick("destinationRecognition", "目的地怎样会合", [
+                      "在入口处会合",
+                      "在服务台旁会合",
+                      "在停车场入口会合",
+                    ])
                   : null}
               </>
             ) : null}
             {current === "participation" ? (
               <>
-                {field("capacity", "可报名人数", "number")}
-                {field(
-                  "effort",
-                  "行走或体力说明",
-                  "text",
-                  true,
-                  "例如：全程坐着下棋；或步行约2公里，有台阶。",
-                )}
-                {field(
-                  "cost",
-                  "费用说明",
-                  "text",
-                  true,
-                  "请按实际填写，例如：免费；或门票30元、交通自理。",
-                )}
+                {quick("capacity", "可报名人数", ["4", "8", "12", "20"], true)}
+                {quick("effort", "行走或体力说明", [
+                  "主要坐着活动",
+                  "轻松慢走",
+                  "需要一定体力",
+                ])}
+                {quick("cost", "费用说明", ["免费", "费用自理", "AA分摊"])}
               </>
             ) : null}
             {current === "preview" ? (
               <>
-                <div className="preview-edit-links" aria-label="修改已填内容">
-                  {steps
-                    .filter((x) => !["intro", "preview"].includes(x))
-                    .map((x) => (
-                      <button
-                        type="button"
-                        className="inline-control"
-                        key={x}
-                        onClick={() => {
-                          setReturnToPreview(true);
-                          setError("");
-                          setFieldErrors({});
-                          update({ step: steps.indexOf(x) });
-                        }}
-                      >
-                        修改：{titles[x]}
-                      </button>
-                    ))}
-                </div>
-                <div className="preview-table">
-                  {team ? (
-                    (Object.keys(plan) as (keyof TeamPlan)[])
-                      .filter(
-                        (k) =>
-                          JSON.stringify(teamPlan(team)[k]) !==
-                          JSON.stringify(plan[k]),
-                      )
-                      .map((k) => (
-                        <p key={k}>
-                          <small>{fieldNames[k]}</small>
-                          <del>{changeValue(k, team[k])}</del>
-                          <br />
-                          <strong>{changeValue(k, plan[k])}</strong>
-                        </p>
-                      ))
-                  ) : (
+                <div
+                  className="preview-table"
+                  aria-label="核对内容，点击可修改"
+                >
+                  {review(
+                    kind === "team" ? "小队名" : "活动名",
+                    <strong>{draft.title}</strong>,
+                    "content",
+                  )}
+                  {review(
+                    "活动内容",
+                    draft.description || "未填写介绍",
+                    "content",
+                  )}
+                  {kind === "activity" &&
+                    review(
+                      "日期与时间",
+                      `${dateLabel(draft.date)} ${draft.time}${draft.duration ? ` · 预计${draft.duration}小时` : ""}`,
+                      "time",
+                    )}
+                  {review(
+                    "集合地点",
                     <>
-                      <p>
-                        <small>{kind === "team" ? "小队名" : "活动名"}</small>
-                        <strong>{draft.title}</strong>
-                      </p>
-                      <p>
-                        <small>活动内容</small>
-                        {draft.description || "未填写介绍"}
-                      </p>
-                      <p>
-                        <small>见面安排</small>
-                        {kind === "team"
-                          ? cycleLabel(draft.cycle)
-                          : dateLabel(draft.date)}{" "}
-                        {draft.time}
-                        <br />
-                        {draft.place}
-                      </p>
-                      {kind === "team" ? (
-                        <p>
-                          <small>接下来的日期</small>
-                          {nextDates(draft.cycle, draft.time, db.now).map(
-                            (d) => (
-                              <span className="preview-date" key={d}>
-                                {dateLabel(d)}
-                                <br />
-                              </span>
-                            ),
-                          )}
-                        </p>
-                      ) : (
+                      {draft.place}
+                      <br />
+                      <span className="muted">
+                        {draft.placeLocation?.address}
+                      </span>
+                      {kind === "team" && (
                         <>
-                          <p>
-                            <small>认人方式</small>
-                            {draft.recognition}
-                          </p>
-                          {draft.trip ? (
-                            <p>
-                              <small>目的地</small>
-                              {draft.arrival} {draft.destination}
-                              <br />
-                              {draft.allowDestination
-                                ? draft.destinationRecognition
-                                : "请从出发点一起出发"}
-                            </p>
-                          ) : null}
-                          <p>
-                            <small>参加准备</small>
-                            {draft.capacity}个名额 · {draft.cost}
-                            <br />
-                            {draft.effort}
-                            {draft.duration ? (
-                              <>
-                                <br />
-                                预计{draft.duration}小时
-                              </>
-                            ) : null}
-                          </p>
+                          <br />
+                          {draft.time}
                         </>
                       )}
+                    </>,
+                    "meeting",
+                  )}
+                  {kind === "team" ? (
+                    <>
+                      {review("周期", cycleLabel(draft.cycle), "cycle")}
+                      {draft.cycle.kind === "monthly" &&
+                        review(
+                          "每月日期",
+                          cycleLabel(draft.cycle),
+                          "cycle-days",
+                        )}
+                      <p>
+                        <small>接下来的日期</small>
+                        {nextDates(draft.cycle, draft.time, db.now).map((d) => (
+                          <span className="preview-date" key={d}>
+                            {dateLabel(d)}
+                            <br />
+                          </span>
+                        ))}
+                      </p>
                     </>
+                  ) : (
+                    <>
+                      {review(
+                        "认人方式",
+                        <>
+                          {draft.recognition}
+                          {draft.contactByPhone && (
+                            <>
+                              <br />
+                              与您电话联系
+                            </>
+                          )}
+                        </>,
+                        "meeting",
+                      )}
+                      {draft.trip && (
+                        <>
+                          {review(
+                            "目的地",
+                            <>
+                              {draft.arrival} {draft.destination}
+                              <br />
+                              {draft.destinationLocation?.address}
+                            </>,
+                            "destination",
+                          )}
+                          {review(
+                            "目的地会合",
+                            draft.allowDestination
+                              ? draft.destinationRecognition
+                              : "请从出发点一起出发",
+                            "destination-meeting",
+                          )}
+                        </>
+                      )}
+                      {review(
+                        "参加准备",
+                        <>
+                          {draft.capacity}个名额 · {draft.cost}
+                          <br />
+                          {draft.effort}
+                        </>,
+                        "participation",
+                      )}
+                    </>
+                  )}
+                  {team && (
+                    <p>
+                      <small>原安排</small>
+                      {team.title}
+                      <br />
+                      {team.place} · {team.time}
+                      <br />
+                      {cycleLabel(team.cycle)}
+                    </p>
                   )}
                 </div>
                 <p className="notice">
@@ -715,39 +839,56 @@ export default function InvitationForm({
             ) : null}
             <Notice error>{error}</Notice>
             {action.feedback}
-            {step > 0 ? (
+            <FormFooter>
+              {!returnToPreview && current === "preview" && (
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={action.blocked || !cloudReady}
+                  onClick={saveAndExit}
+                >
+                  先存草稿，不发布
+                </button>
+              )}
+              {!returnToPreview && current !== "preview" && step > 0 && (
+                <button
+                  type="button"
+                  className="btn secondary"
+                  disabled={action.working || !cloudReady}
+                  onClick={() => {
+                    setError("");
+                    startTransition(() => {
+                      addTransitionType("nav-back");
+                      update({ step: step - 1 });
+                    });
+                  }}
+                >
+                  上一步
+                </button>
+              )}
               <button
-                type="button"
-                className="btn secondary step-back"
-                disabled={action.working}
-                onClick={() => {
-                  setError("");
-                  startTransition(() => {
-                    addTransitionType("nav-back");
-                    update({ step: step - 1 });
-                  });
-                }}
+                type="submit"
+                form={formId}
+                className="btn"
+                disabled={action.blocked || !cloudReady}
               >
-                上一步，修改内容
-              </button>
-            ) : null}
-            <div className="form-actions">
-              <button type="submit" className="btn" disabled={action.blocked}>
                 {action.working
                   ? "正在保存…"
-                  : current === "preview"
-                    ? team
-                      ? "确认提交修改"
-                      : kind === "team"
-                        ? "确认创建小队"
-                        : "确认发布活动"
-                    : current === "intro"
-                      ? "开始填写"
-                      : returnToPreview
-                        ? "保存并返回核对"
-                        : "下一步"}
+                  : !cloudReady
+                    ? "正在读取草稿…"
+                    : current === "preview"
+                      ? team
+                        ? "确认提交修改"
+                        : kind === "team"
+                          ? "确认创建小队"
+                          : "确认发布活动"
+                      : current === "intro"
+                        ? "开始填写"
+                        : returnToPreview
+                          ? "保存并继续核对"
+                          : "下一步"}
               </button>
-            </div>
+            </FormFooter>
           </form>
         </ViewTransition>
       </div>

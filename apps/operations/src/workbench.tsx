@@ -1,4 +1,6 @@
 import { useEffect, useState, useDeferredValue } from "react";
+import ResidentDetail from "./resident-detail";
+import SystemSettings from "./settings";
 import {
   Alert,
   Button,
@@ -24,11 +26,9 @@ import {
   statusLabel,
   fieldNames,
   changeValue,
-  supportedCities,
   type Activity,
   type Team,
   type Proposal,
-  type Place,
 } from "@meetpal/domain";
 import {
   api,
@@ -45,9 +45,9 @@ const sections = [
   ["teams", "小队管理", "所有开放的长期计划，成员共同维护"],
   ["proposals", "小队提议", "查看成员表决与资料变更结果"],
   ["feedback", "居民反馈", "核对问题并回复，居民会收到通知"],
-  ["users", "居民账号", "管理账号使用状态"],
-  ["places", "公共地点", "维护城市、集合地点和地图坐标"],
+  ["users", "居民账号", "查看居民资料、活动记录和小队，处理账号问题"],
   ["audit", "操作日志", "查看居民操作和后台处理记录"],
+  ["settings", "系统配置", "管理基础设置、地图、短信认证和演示入口"],
 ] as const;
 type Section = (typeof sections)[number][0];
 type Action =
@@ -92,7 +92,9 @@ const actions: Record<string, string> = {
   "ops.visibility": "调整内容展示",
   "ops.userStatus": "调整账号状态",
   "ops.resolveFeedback": "回复反馈",
-  "ops.place": "维护公共地点",
+  "ops.phoneView": "查看居民手机号",
+  "ops.phoneChange": "更改绑定手机号",
+  "ops.settings": "更新系统配置",
 };
 const attendance: Record<string, string> = {
   present: "已到场",
@@ -116,13 +118,12 @@ export default function Workbench({
     [search, setSearch] = useState(""),
     [filter, setFilter] = useState("all");
   const query = useDeferredValue(search.trim().toLowerCase());
+  const [residentId, setResidentId] = useState<string>();
   const [detail, setDetail] = useState<Detail>(),
     [action, setAction] = useState<Action>(),
     [actionText, setActionText] = useState(""),
     [saving, setSaving] = useState(false),
     [actionError, setActionError] = useState("");
-  const [place, setPlace] = useState<Partial<Place>>(),
-    [placeForm] = Form.useForm();
   async function refresh() {
     setLoading(true);
     setError("");
@@ -166,12 +167,6 @@ export default function Workbench({
     setActionText("");
     setActionError("");
   };
-  const openPlace = (value: Partial<Place>) => {
-    setPlace(value);
-    setActionError("");
-    placeForm.resetFields();
-    placeForm.setFieldsValue({ active: true, ...value });
-  };
   async function mutate(payload: unknown) {
     if (saving) return;
     setSaving(true);
@@ -179,7 +174,6 @@ export default function Workbench({
     try {
       await api("/actions", payload);
       setAction(undefined);
-      setPlace(undefined);
       setMessage("已保存，相关记录已更新。");
       await refresh();
     } catch (e) {
@@ -364,8 +358,15 @@ export default function Workbench({
     },
   ];
   const userColumns: TableProps<Resident>["columns"] = [
-    { title: "称呼", dataIndex: "name" },
-    { title: "账号", dataIndex: "username" },
+    {
+      title: "称呼",
+      render: (_, u) => (
+        <Button type="link" onClick={() => setResidentId(u.id)}>
+          {u.name}
+        </Button>
+      ),
+    },
+    { title: "手机号", render: (_, u) => u.phoneMasked || "未绑定" },
     { title: "加入时间", render: (_, u) => stamp(u.createdAt) },
     {
       title: "已加入小队",
@@ -382,14 +383,17 @@ export default function Workbench({
     {
       title: "操作",
       render: (_, u) => (
-        <Button
-          danger={!u.disabled}
-          onClick={() =>
-            begin({ action: "userStatus", id: u.id, disabled: !u.disabled })
-          }
-        >
-          {u.disabled ? "恢复账号" : "暂停账号"}
-        </Button>
+        <Space>
+          <Button onClick={() => setResidentId(u.id)}>查看详情</Button>
+          <Button
+            danger={!u.disabled}
+            onClick={() =>
+              begin({ action: "userStatus", id: u.id, disabled: !u.disabled })
+            }
+          >
+            {u.disabled ? "恢复账号" : "暂停账号"}
+          </Button>
+        </Space>
       ),
     },
   ];
@@ -428,22 +432,6 @@ export default function Workbench({
           核对并回复
         </Button>
       ),
-    },
-  ];
-  const placeColumns: TableProps<Place>["columns"] = [
-    { title: "公共地点", dataIndex: "name" },
-    { title: "城市", dataIndex: "city" },
-    {
-      title: "纬度 / 经度",
-      render: (_, p) => `${p.latitude} / ${p.longitude}`,
-    },
-    {
-      title: "状态",
-      render: (_, p) => <Tag>{p.active ? "可选用" : "已停用"}</Tag>,
-    },
-    {
-      title: "操作",
-      render: (_, p) => <Button onClick={() => openPlace(p)}>编辑地点</Button>,
     },
   ];
   const auditColumns: TableProps<Audit>["columns"] = [
@@ -550,7 +538,9 @@ export default function Workbench({
           {message && (
             <Alert showIcon type="success" title={message} closable />
           )}
-          {page === "overview" ? (
+          {page === "settings" ? (
+            <SystemSettings />
+          ) : page === "overview" ? (
             <>
               <div className="stats">
                 {[
@@ -691,11 +681,6 @@ export default function Workbench({
                     }
                   />
                 )}{" "}
-                {page === "places" && (
-                  <Button type="primary" onClick={() => openPlace({})}>
-                    新增公共地点
-                  </Button>
-                )}
               </div>
               {page === "teams" && (
                 <Table<Team>
@@ -760,13 +745,6 @@ export default function Workbench({
                   )}
                 />
               )}
-              {page === "places" && (
-                <Table<Place>
-                  {...tableProps}
-                  columns={placeColumns}
-                  dataSource={data.places.filter((p) => match(p.name, p.city))}
-                />
-              )}
               {page === "audit" && (
                 <>
                   <p className="muted">最近200条操作记录</p>
@@ -786,6 +764,14 @@ export default function Workbench({
           </footer>
         </Layout.Content>
       </Layout>
+      {residentId && (
+        <ResidentDetail
+          key={residentId}
+          id={residentId}
+          close={() => setResidentId(undefined)}
+          onUpdated={() => void refresh()}
+        />
+      )}
       <Modal
         open={!!action}
         title={
@@ -836,76 +822,7 @@ export default function Workbench({
         />
         {actionError && <Alert type="error" title={actionError} />}
       </Modal>
-      <Modal
-        open={!!place}
-        title={place?.id ? "编辑公共地点" : "新增公共地点"}
-        onCancel={() => !saving && setPlace(undefined)}
-        confirmLoading={saving}
-        okText="保存地点"
-        cancelText="返回"
-        onOk={() => placeForm.submit()}
-      >
-        <Form
-          form={placeForm}
-          layout="vertical"
-          onFinish={(values) =>
-            void mutate({
-              action: "place",
-              ...values,
-              id: place?.id,
-              latitude: Number(values.latitude),
-              longitude: Number(values.longitude),
-            })
-          }
-        >
-          <Form.Item
-            name="name"
-            label="地点名称"
-            rules={[{ required: true, message: "请填写公共地点" }]}
-          >
-            <Input maxLength={120} />
-          </Form.Item>
-          <Form.Item
-            name="city"
-            label="所在城市"
-            rules={[{ required: true, message: "请选择城市或地区" }]}
-          >
-            <Select
-              showSearch={{ optionFilterProp: "label" }}
-              placeholder="中国大陆城市 / 香港 / 澳门 / 台湾"
-              options={supportedCities.map((city) => ({
-                label: city,
-                value: city,
-              }))}
-            />
-          </Form.Item>
-          <div className="coordinate-fields">
-            <Form.Item
-              name="latitude"
-              label="纬度（-90到90）"
-              rules={[{ required: true, message: "请填写纬度" }]}
-            >
-              <Input type="number" min={-90} max={90} step="any" />
-            </Form.Item>
-            <Form.Item
-              name="longitude"
-              label="经度（-180到180）"
-              rules={[{ required: true, message: "请填写经度" }]}
-            >
-              <Input type="number" min={-180} max={180} step="any" />
-            </Form.Item>
-          </div>
-          <Form.Item name="active" label="使用状态">
-            <Select
-              options={[
-                { value: true, label: "可选用" },
-                { value: false, label: "停用" },
-              ]}
-            />
-          </Form.Item>
-        </Form>
-        {actionError && <Alert type="error" title={actionError} />}
-      </Modal>
+
       <Modal
         open={!!detail}
         title={

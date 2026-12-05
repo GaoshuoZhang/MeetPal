@@ -1,3 +1,5 @@
+import { VenuePicker } from "./venue-picker";
+import type { Venue } from "@meetpal/domain";
 import { useRef, useState, type ReactNode } from "react";
 import { Field, focusInvalid } from "./field";
 import { useApp } from "../data/store";
@@ -67,6 +69,7 @@ export type ScheduleValues = {
   time: string;
   duration: string;
   place: string;
+  placeLocation?: Venue;
   arrival: string;
   reason: string;
 };
@@ -90,6 +93,7 @@ export function ScheduleForm({
     date: a.date,
     time: a.time,
     place: a.place,
+    placeLocation: a.placeLocation,
     duration: a.durationHours?.toString() || "",
     arrival: a.arrival || "",
     reason: "",
@@ -108,7 +112,7 @@ export function ScheduleForm({
       (!Number.isFinite(+v.duration) || +v.duration <= 0 || +v.duration > 999)
     )
       result.duration = "请填写大于0且不超过999的小时数，或留空。";
-    if (!v.place) result.place = "请选择公共集合点。";
+    if (!v.place) result.place = "请选择集合地点。";
     if (a.destination && (!validTime(v.arrival) || v.arrival < v.time))
       result.arrival = "预计到达时间不能早于开始时间。";
     if (!v.reason.trim()) result.reason = "请写明调整原因，方便邻居重新安排。";
@@ -126,28 +130,16 @@ export function ScheduleForm({
     type = "text",
     hint?: string,
   ) {
+    if (name === "place") return <VenuePicker name="place" label={label} value={values.placeLocation} error={errors.place} onChange={v => {setValues(old => ({...old, place:v.name, placeLocation:v})); setErrors(old => ({...old, place:undefined}));}} />;
     return (
       <Field name={name} label={label} hint={hint} error={errors[name]}>
         {(attrs) =>
-          name === "place" ? (
-            <select
-              {...attrs}
-              required
-              value={values[name]}
-              onChange={(e) => update(name, e.target.value)}
-            >
-              {db.places?.map((p) => (
-                <option key={p.id} value={p.name}>
-                  {p.name}
-                </option>
-              ))}
-            </select>
-          ) : name === "reason" ? (
+          name === "reason" ? (
             <textarea
               {...attrs}
               required
               maxLength={500}
-              value={values[name]}
+              value={String(values[name] ?? "")}
               onChange={(e) => update(name, e.target.value)}
             />
           ) : (
@@ -164,7 +156,7 @@ export function ScheduleForm({
               }
               max={name === "duration" ? 999 : undefined}
               step={name === "duration" ? "any" : undefined}
-              value={values[name]}
+              value={String(values[name] ?? "")}
               onChange={(e) => update(name, e.target.value)}
             />
           )
@@ -225,7 +217,7 @@ export function ScheduleForm({
       )}
       {step === 1 && (
         <>
-          {field("place", "公共集合点")}
+          {field("place", "集合地点")}
           {a.destination && field("arrival", "预计到达时间", "time")}
         </>
       )}

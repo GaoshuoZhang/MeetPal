@@ -1,3 +1,4 @@
+import { ActivityContact } from "./activity-contact";
 import { dateLabel } from "../data/calendar";
 import { residentName } from "../data/store";
 import type { Activity, Meeting } from "../data/types";
@@ -23,8 +24,9 @@ export function MeetingInfo({
       <p className="meet-time">{time}</p>
       <p className="meet-place">{place}</p>
       <p className="muted">
-        找{residentName(a.hostId)} · {recognition}
+        找{residentName(a.hostId)}{recognition ? ` · ${recognition}` : ""}
       </p>
+      <ActivityContact activity={a} />
     </div>
   );
 }

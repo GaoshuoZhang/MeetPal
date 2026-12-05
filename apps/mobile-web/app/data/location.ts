@@ -1,81 +1,13 @@
-import { locatedCity as resolveCity } from "@meetpal/domain";
-
+import { request } from "./api";
+import type { Region } from "@meetpal/domain";
 export type Coordinates = { latitude: number; longitude: number };
 export type LocatedPosition = {
   coordinates?: Coordinates;
+  rawCoordinates?: Coordinates;
   approximateCoordinates?: Coordinates;
   locatedCity?: string;
+  scope?: Region[];
 };
-
-function approximatePosition(
-  data: Record<string, unknown>,
-): Coordinates | undefined {
-  const { latitude, longitude } = data;
-  return typeof latitude === "number" &&
-    Number.isFinite(latitude) &&
-    Math.abs(latitude) <= 90 &&
-    typeof longitude === "number" &&
-    Number.isFinite(longitude) &&
-    Math.abs(longitude) <= 180
-    ? { latitude, longitude }
-    : undefined;
-}
-
-async function readLocation(url: string): Promise<Record<string, unknown>> {
-  try {
-    const response = await fetch(url, {
-      credentials: "omit",
-      referrerPolicy: "no-referrer",
-      signal: AbortSignal.timeout(4000),
-    });
-    if (!response.ok) return {};
-    const data: unknown = await response.json();
-    return data && typeof data === "object" && !Array.isArray(data)
-      ? (data as Record<string, unknown>)
-      : {};
-  } catch {
-    return {};
-  }
-}
-
-async function reverseLocation(
-  coordinates?: Coordinates,
-): Promise<LocatedPosition> {
-  const url = new URL(
-    "https://api.bigdatacloud.net/data/reverse-geocode-client",
-  );
-  url.searchParams.set("localityLanguage", "zh");
-  if (coordinates) {
-    url.searchParams.set("latitude", String(coordinates.latitude));
-    url.searchParams.set("longitude", String(coordinates.longitude));
-  }
-  const data = await readLocation(url.href);
-  const info = data.localityInfo;
-  const administrative =
-    info && typeof info === "object" && "administrative" in info
-      ? info.administrative
-      : undefined;
-  const administrativeNames = Array.isArray(administrative)
-    ? administrative.flatMap((item: unknown) =>
-        item && typeof item === "object" && "name" in item ? [item.name] : [],
-      )
-    : [];
-  const city = data.error
-    ? undefined
-    : resolveCity({
-        countryCode: data.countryCode,
-        city: data.city,
-        region: data.principalSubdivision,
-        administrativeNames,
-      });
-  return {
-    locatedCity: city,
-    ...(!coordinates && city
-      ? { approximateCoordinates: approximatePosition(data) }
-      : {}),
-  };
-}
-
 export async function currentPosition(): Promise<LocatedPosition> {
   let coordinates: Coordinates | undefined;
   if (navigator.geolocation) {
@@ -89,31 +21,44 @@ export async function currentPosition(): Promise<LocatedPosition> {
         ),
       );
     } catch {
-      // Denial, timeout and unavailable GPS all use city-level IP location.
+      /* Denied or unavailable: fall back to the visitor's public IP. */
     }
   }
-  if (coordinates) {
-    // This endpoint must be called on the consenting device with fresh GPS
-    // coordinates, before sending those coordinates to our server.
-    return { coordinates, ...(await reverseLocation(coordinates)) };
+  if (coordinates)
+    return request<LocatedPosition>("/geo/location", { coordinates });
+  // Prefer the address observed by our API. A separate international IP echo
+  // service may take a different route through the visitor's proxy.
+  let peerLocation: LocatedPosition | undefined;
+  let peerError: unknown;
+  try {
+    peerLocation = await request<LocatedPosition>("/geo/location", {});
+    if (peerLocation.locatedCity) return peerLocation;
+  } catch (error) {
+    peerError = error;
   }
-  // Call from the browser: localhost/proxies otherwise expose the API server's
-  // address, not the visitor's internet exit address. Never infer GPS from IP.
-  const data = await readLocation("https://ipwho.is/?lang=zh-CN");
-  const locatedCity =
-    data.success === true
-      ? resolveCity({
-          countryCode: data.country_code,
-          city: data.city,
-          region: data.region,
-        })
-      : undefined;
-  return locatedCity
-    ? {
-        locatedCity,
-        ...(approximatePosition(data)
-          ? { approximateCoordinates: approximatePosition(data) }
-          : {}),
-      }
-    : reverseLocation();
+  // Local/LAN development only exposes a private peer address. Discover the
+  // browser's public exit as a fallback, never the API server's public address.
+  let ip: string | undefined;
+  try {
+    const response = await fetch("https://api.ipify.org?format=json", {
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+      signal: AbortSignal.timeout(4000),
+    });
+    const data: unknown = response.ok ? await response.json() : undefined;
+    if (
+      data &&
+      typeof data === "object" &&
+      "ip" in data &&
+      typeof data.ip === "string" &&
+      /^\d{1,3}(\.\d{1,3}){3}$/.test(data.ip) &&
+      data.ip.split(".").every((part) => Number(part) <= 255)
+    )
+      ip = data.ip;
+  } catch {
+    /* Keep the unresolved result if no visitor address is available. */
+  }
+  if (ip) return request<LocatedPosition>("/geo/location", { ip });
+  if (peerLocation) return peerLocation;
+  throw peerError;
 }

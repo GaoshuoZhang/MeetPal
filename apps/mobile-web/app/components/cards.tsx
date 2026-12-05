@@ -1,6 +1,7 @@
+import { Icon } from "./icons";
 import { ViewTransition } from "react";
 import { useApp } from "../data/store";
-import { cycleLabel, dateLabel, localDate, nextDates } from "../data/calendar";
+import { cycleLabel, dateLabel, daysUntil, nextDates } from "../data/calendar";
 import { statusLabel } from "../data/domain";
 import { residentName } from "../data/store";
 import { distanceLabel, type Invitation } from "../data/discovery";
@@ -17,6 +18,11 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
   const dateParts = dateLabel(date).split(" ");
   const joined = team?.members[db.identity],
     registered = activity?.registrations[db.identity];
+  const full =
+    activity &&
+    (activity.registrationCount ??
+      Object.keys(activity.registrations).length) >= activity.capacity;
+  const corner = registered ? "registered" : full ? "full" : undefined;
   const nearDestination =
     activity?.destination && activity.nearby === "destination";
   const destination = nearDestination && activity?.allowDestination;
@@ -24,18 +30,24 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
   const placeLabel = (name: string) => {
     const city =
       db.discoveryFallback &&
-      (db.placeCities?.[name] ||
-        db.places?.find((place) => place.name === name)?.city);
+      (name === item.place
+        ? item.placeLocation?.city
+        : activity?.destinationLocation?.city);
     return city ? `${city} · ${name}` : name;
   };
   return (
     <ViewTransition update="auto" default="none">
       <AppLink
         to={`/${isTeam ? "teams" : "activities"}/${item.id}`}
-        className="invitation date-invitation"
+        className={`invitation date-invitation${corner ? " has-corner" : ""}`}
         aria-label={`查看${item.title}`}
         aria-describedby={`schedule-${item.id}`}
       >
+        {corner && (
+          <span className={`card-corner ${corner}`}>
+            <span>{registered ? "已报名" : "已满员"}</span>
+          </span>
+        )}
         <span className="sr-only" id={`schedule-${item.id}`}>
           {dateLabel(date)} {destination ? activity?.arrival : item.time}，
           {placeLabel(destination ? activity!.destination! : item.place)}
@@ -44,9 +56,7 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
           <span>{Number(date.slice(5, 7))}月</span>
           <b className="date-number">{Number(date.slice(8, 10))}</b>
           <span>{dateParts[1]}</span>
-          {date === localDate(db.now) ? (
-            <span className="date-today">今天</span>
-          ) : null}
+          <span className="date-countdown">{daysUntil(date, db.now)}</span>
         </span>
         <div className="date-card-body">
           <div className="date-card-heading">
@@ -58,11 +68,6 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
                   : "单次活动"}
               {joined ? " · 已加入" : ""}
             </span>
-            <SharedImage
-              id={item.id}
-              src={`/images/${item.art}.webp`}
-              alt="活动示意"
-            />
           </div>
           <h2 className="card-title">{item.title}</h2>
           <p className="indexed-time">
@@ -89,17 +94,12 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
                 按计划直接参加
               </>
             ) : (
-              `${residentName(activity!.hostId)}发起 · ${registered ? "已报名 · " : ""}${registrationLabel(activity!, db.now)}`
+              `${residentName(activity!.hostId)}发起${corner ? "" : ` · ${registrationLabel(activity!, db.now)}`}`
             )}
           </p>
           <div className="card-foot">
             {!hideDistance ? (
               <span className="distance">
-                {nearDestination
-                  ? "附近活动 · "
-                  : activity?.destination
-                    ? "附近出发 · "
-                    : ""}
                 距
                 {nearDestination
                   ? "目的地"
@@ -110,7 +110,7 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
               </span>
             ) : null}
             <span className="look">
-              查看{isTeam ? "计划" : "详情"} <span aria-hidden="true">›</span>
+              查看{isTeam ? "计划" : "详情"} <Icon name="next" />
             </span>
           </div>
         </div>
@@ -132,7 +132,7 @@ export function TeamCard({ team }: { team: Team }) {
         id={team.id}
         className="team-mini"
         src={`/images/${team.art}.webp`}
-        alt="活动示意"
+        alt=""
       />
       <p className="detail-tag">
         {team.hidden ? "已加入 · 暂停公开展示" : "已加入的小队"}
@@ -171,7 +171,7 @@ export function RecordCard({ activity }: { activity: Activity }) {
         <SharedImage
           id={activity.id}
           src={`/images/${activity.art}.webp`}
-          alt="活动示意插画"
+          alt=""
         />
         <span className="art-label">示意图</span>
       </div>

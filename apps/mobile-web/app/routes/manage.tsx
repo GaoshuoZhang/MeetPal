@@ -217,6 +217,7 @@ function Management({ activity: a }: { activity: Activity }) {
                         v.reason,
                         v.duration,
                         v.arrival,
+                        v.placeLocation,
                       ),
                     "安排已更新，已通知报名的邻居。",
                     () => setModal(null),

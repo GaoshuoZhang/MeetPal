@@ -13,13 +13,16 @@ import {
   useNavigate,
   useNavigationType,
 } from "react-router";
-import { Icon, Notice } from "./ui";
+import { Notice } from "./ui";
+import { Icon } from "./icons";
 import { apiRepository, useApp } from "../data/store";
 import { HeaderControls } from "./header-controls";
 
 const positions = new Map<string, number>();
 function pageTitle(path: string) {
+  if (path === "/") return "附近的邀约";
   if (path === "/start") return "发起一个邀约";
+  if (path === "/me/profile") return "个人资料";
   if (path === "/me") return "我的";
   if (path === "/me/teams") return "我的小队";
   if (path === "/me/records") return "活动记录";
@@ -31,7 +34,7 @@ function pageTitle(path: string) {
   if (path.startsWith("/activities/")) return "活动详情";
   if (path === "/start/team") return "创建小队";
   if (path === "/start/activity") return "发起活动";
-  return "老友来";
+  return "页面";
 }
 export default function Shell() {
   const location = useLocation(),
@@ -55,8 +58,8 @@ export default function Shell() {
     const title = el.querySelector<HTMLElement>("h1");
     title?.setAttribute("tabindex", "-1");
     title?.focus({ preventScroll: true });
-    document.title = `${pageTitle(location.pathname)} · 老友来`;
-  }, [location.key, location.pathname, navigationType]);
+    document.title = `${pageTitle(location.pathname)} · ${db.settings?.appName || "老友来"}`;
+  }, [location.key, location.pathname, navigationType, db.settings?.appName]);
   useEffect(() => {
     setResult(
       location.state?.result
@@ -94,29 +97,30 @@ export default function Shell() {
         className="app-header"
         style={{ viewTransitionName: "app-header" }}
       >
-        {home ? (
-          <Link to="/" className="brand" aria-label="老友来首页">
+        {top ? (
+          <Link
+            to="/"
+            className="brand"
+            aria-label={`${db.settings?.appName || "老友来"}首页`}
+          >
             <img src="/images/logo.svg" alt="" width={34} height={34} />
-            老友来
+            <span className="brand-name">
+              {db.settings?.appName || "老友来"}
+            </span>
           </Link>
         ) : (
-          <>
-            {!top && (
-              <button
-                className="back"
-                onClick={back}
-                aria-label={composing ? "退出填写" : "返回"}
-              >
-                <Icon name="back" />
-                <span className="back-label">
-                  {composing ? "退出填写" : "返回"}
-                </span>
-              </button>
-            )}
-            <span className="page-name">{pageTitle(location.pathname)}</span>
-          </>
+          <button
+            className="back"
+            onClick={back}
+            aria-label={composing ? "退出填写" : "返回"}
+          >
+            <Icon name="back" />
+            <span className="back-label">
+              {composing ? "退出填写" : "返回"}
+            </span>
+          </button>
         )}
-        <HeaderControls />
+        <HeaderControls hideCity={!home} />
       </header>
       <main
         ref={content}
@@ -155,6 +159,7 @@ export default function Shell() {
         )}
         <Outlet />
       </main>
+      <div id="form-footer" />
       <nav
         className="tabbar"
         aria-label="主要导航"

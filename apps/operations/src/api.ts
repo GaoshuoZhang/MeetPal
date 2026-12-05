@@ -1,7 +1,9 @@
-import type { Database, Place, Feedback } from "@meetpal/domain";
+import type { Database, Feedback } from "@meetpal/domain";
 export type Resident = {
   id: string;
   username: string;
+  phoneMasked: string | null;
+  isDemo: boolean;
   name: string;
   disabled: boolean;
   createdAt: string;
@@ -25,7 +27,6 @@ export type Audit = {
 };
 export type State = Omit<Database, "feedback"> & {
   users: Resident[];
-  places: Place[];
   feedback: Ticket[];
   audit: Audit[];
   names: Record<string, string>;
@@ -38,11 +39,15 @@ export class ApiError extends Error {
     super(message);
   }
 }
-export async function api<T>(path: string, body?: unknown): Promise<T> {
+export async function api<T>(
+  path: string,
+  body?: unknown,
+  method?: string,
+): Promise<T> {
   let response: Response;
   try {
     response = await fetch(`/api/v1/ops${path}`, {
-      method: body === undefined ? "GET" : "POST",
+      method: method || (body === undefined ? "GET" : "POST"),
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-Meetpal-Request": "1" },
       body: body === undefined ? undefined : JSON.stringify(body),
@@ -55,6 +60,9 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     .json()
     .catch(() => ({ message: "暂时没能加载，请稍后再试。" }));
   if (!response.ok)
-    throw new ApiError(result.error?.message || result.message || "操作失败", response.status);
+    throw new ApiError(
+      result.error?.message || result.message || "操作失败",
+      response.status,
+    );
   return result;
 }

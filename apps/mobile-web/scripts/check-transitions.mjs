@@ -7,12 +7,7 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 const checks = [],
   errors = [];
 const base = process.env.MEETPAL_URL || "http://127.0.0.1:4311";
-const accounts = JSON.parse(
-  await fs.readFile(
-    new URL("../../../.seed-accounts.json", import.meta.url),
-    "utf8",
-  ),
-);
+
 const ids = JSON.parse(
   await fs.readFile(
     new URL("../../api/src/seed-identities.json", import.meta.url),
@@ -30,17 +25,19 @@ try {
   await mockLocationServices(context);
   page.on("pageerror", (error) => errors.push(error.message));
   await page.goto(base + "/me", { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "登录 / 创建账号" }).click();
-  await page.getByLabel("账号", { exact: false }).fill(accounts.zhang.username);
-  await page.getByLabel("密码", { exact: false }).fill(accounts.zhang.password);
-  await page.getByRole("button", { name: "登录并继续" }).click();
-  await page.getByRole("heading", { name: "张阿姨", exact: true }).waitFor();
+  await page.getByRole("button", { name: "登录/注册" }).click();
+  await page
+    .getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true })
+    .click();
+  await page
+    .getByRole("heading", { name: /^陈(叔|大伯)$/, exact: true })
+    .waitFor();
   const paths = [
     [
-      "/",
-      `a[href='/teams/${ids.team.chess}']`,
-      `/teams/${ids.team.chess}`,
-      "home-team",
+      "/me/teams",
+      `a[href='/teams/${ids.team.fishing}']`,
+      `/teams/${ids.team.fishing}`,
+      "joined-team",
     ],
     [
       "/",
@@ -155,15 +152,15 @@ try {
     }
   }
   await page.emulateMedia({ reducedMotion: "reduce" });
-  await page.goto(base, { waitUntil: "networkidle" });
-  await page.locator(`a[href='/teams/${ids.team.chess}']`).click();
-  await page.waitForURL(base + `/teams/${ids.team.chess}`);
+  await page.goto(base + "/me/teams", { waitUntil: "networkidle" });
+  await page.locator(`a[href='/teams/${ids.team.fishing}']`).click();
+  await page.waitForURL(base + `/teams/${ids.team.fishing}`);
   await page.waitForFunction(
     () => !document.getAnimations().some((a) => a.playState === "running"),
   );
   checks.push("reduced motion keeps navigation and disables movement");
   await page.getByRole("button", { name: "返回", exact: true }).click();
-  await page.waitForURL(base + "/");
+  await page.waitForURL(base + "/me/teams");
   checks.push("history back returns to the listing without extra content");
   assert.deepEqual(errors, []);
   await fs.writeFile(

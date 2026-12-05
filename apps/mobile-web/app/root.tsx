@@ -35,7 +35,8 @@ export function Layout({ children }: { children: ReactNode }) {
 export function HydrateFallback() {
   return (
     <div className="loading-screen" role="status">
-      正在打开附近的邀约…
+      <img src="/images/logo.svg" alt="" width="56" height="56" />
+      <p>正在打开附近的邀约…</p>
     </div>
   );
 }

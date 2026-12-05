@@ -4,7 +4,6 @@ import { currentPosition } from "./location.ts";
 import { locatedCity, supportedCity } from "@meetpal/domain";
 
 const coordinates = { latitude: 20.1, longitude: 110.4 };
-const reverse = "api.bigdatacloud.net";
 
 test("location names follow the mainland / Hong Kong / Macao / Taiwan / overseas scope", () => {
   const cases = [
@@ -46,13 +45,6 @@ test("location names follow the mainland / Hong Kong / Macao / Taiwan / overseas
   assert.equal(supportedCity("澳門"), "澳门");
 });
 
-test("IP provider's overseas response becomes the overseas label", async (t) => {
-  t.mock.method(globalThis, "fetch", async () =>
-    Response.json({ success: true, country_code: "JP", city: "東京都" }),
-  );
-  assert.deepEqual(await currentPosition(), { locatedCity: "海外" });
-});
-
 for (const outcome of [
   "granted",
   "denied",
@@ -60,12 +52,11 @@ for (const outcome of [
   "timeout",
   "unsupported",
 ] as const) {
-  test(`location permission: ${outcome}`, async (t) => {
+  test(`location permission routes through server: ${outcome}`, async (t) => {
     const descriptor = Object.getOwnPropertyDescriptor(
       globalThis,
       "navigator",
     )!;
-    let options: PositionOptions | undefined;
     Object.defineProperty(globalThis, "navigator", {
       configurable: true,
       value:
@@ -76,92 +67,105 @@ for (const outcome of [
                 getCurrentPosition(
                   success: PositionCallback,
                   failure: PositionErrorCallback,
-                  input: PositionOptions,
+                  options: PositionOptions,
                 ) {
-                  options = input;
+                  assert.equal(options.enableHighAccuracy, true);
                   if (outcome === "granted")
                     success({ coords: coordinates } as GeolocationPosition);
-                  else
-                    failure({
-                      code: { denied: 1, unavailable: 2, timeout: 3 }[outcome],
-                    } as GeolocationPositionError);
+                  else failure({ code: 1 } as GeolocationPositionError);
                 },
               },
             },
     });
     t.after(() => Object.defineProperty(globalThis, "navigator", descriptor));
-    const urls: URL[] = [];
+    const calls: string[] = [];
     t.mock.method(
       globalThis,
       "fetch",
-      async (input: string, init: RequestInit) => {
-        const url = new URL(input);
-        urls.push(url);
-        assert.equal(init.credentials, "omit");
+      async (path: string, init?: RequestInit) => {
+        calls.push(path);
+        if (path.includes("ipify")) return Response.json({ ip: "36.101.1.1" });
+        assert.equal(path, "/api/v1/geo/location");
+        if (outcome !== "granted" && init?.body === "{}")
+          return Response.json({ scope: [] });
+        assert.deepEqual(
+          JSON.parse(init?.body as string),
+          outcome === "granted" ? { coordinates } : { ip: "36.101.1.1" },
+        );
         return Response.json(
-          url.host === reverse
-            ? { city: "海口市" }
-            : { success: true, city: "三亚市" },
+          outcome === "granted"
+            ? { coordinates, locatedCity: "海口市", scope: [] }
+            : { locatedCity: "海口市", scope: [] },
         );
       },
     );
     const result = await currentPosition();
-    if (outcome === "granted") {
-      assert.deepEqual(result, { coordinates, locatedCity: "海口市" });
-      assert.equal(urls[0].host, reverse);
-      assert.equal(urls[0].searchParams.get("latitude"), "20.1");
-      assert.equal(options?.enableHighAccuracy, true);
-      assert.equal(options?.maximumAge, 0);
-    } else {
-      assert.deepEqual(result, { locatedCity: "三亚市" });
-      assert.equal(urls[0].host, "ipwho.is");
-      assert(!urls[0].searchParams.has("latitude"));
-    }
-    assert.equal(urls.length, 1);
+    assert.equal(result.locatedCity, "海口市");
+    assert.equal(!!result.coordinates, outcome === "granted");
+    assert.equal(calls.length, outcome === "granted" ? 1 : 3);
+  });
+}
+test("public IP discovery failure never sends invented coordinates or a server IP", async (t) => {
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init?: RequestInit) => {
+      if (path.includes("ipify")) throw new Error("blocked");
+      assert.deepEqual(JSON.parse(init?.body as string), {});
+      return Response.json({ scope: [] });
+    },
+  );
+  assert.deepEqual(await currentPosition(), { scope: [] });
+});
+
+for (const city of ["海口市", "海外"]) {
+  test(`use the API-observed visitor address before an international echo: ${city}`, async (t) => {
+    const descriptor = Object.getOwnPropertyDescriptor(
+      globalThis,
+      "navigator",
+    )!;
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: {},
+    });
+    t.after(() => Object.defineProperty(globalThis, "navigator", descriptor));
+    let count = 0;
+    t.mock.method(
+      globalThis,
+      "fetch",
+      async (path: string, init?: RequestInit) => {
+        count++;
+        assert.equal(
+          path,
+          "/api/v1/geo/location",
+          "do not replace a known visitor location with a proxy echo",
+        );
+        assert.deepEqual(JSON.parse(init?.body as string), {});
+        return Response.json({ locatedCity: city, scope: [] });
+      },
+    );
+    assert.equal((await currentPosition()).locatedCity, city);
+    assert.equal(count, 1);
   });
 }
 
-test("blocked first IP provider falls back without inventing GPS coordinates", async (t) => {
-  t.mock.method(globalThis, "fetch", async (url: string) => {
-    if (url.includes("ipwho.is")) throw new TypeError("CORS blocked");
-    assert(!new URL(url).searchParams.has("latitude"));
-    return Response.json({ city: " 海口市 ", latitude: 20, longitude: 110 });
-  });
-  assert.deepEqual(await currentPosition(), {
-    locatedCity: "海口市",
-    approximateCoordinates: { latitude: 20, longitude: 110 },
-  });
-});
-
-test("malformed or failed city responses remain unknown", async (t) => {
-  t.mock.method(globalThis, "fetch", async (url: string) =>
-    Response.json(
-      url.includes("ipwho.is")
-        ? { success: false, city: "不可信城市" }
-        : { city: { name: "海口市" } },
-    ),
-  );
-  assert.deepEqual(await currentPosition(), { locatedCity: undefined });
-});
-
-test("GPS reverse lookup failure retains precision and never substitutes IP coordinates", async (t) => {
+test("unavailable peer lookup still falls back to browser exit address", async (t) => {
   const descriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator")!;
   Object.defineProperty(globalThis, "navigator", {
     configurable: true,
-    value: {
-      geolocation: {
-        getCurrentPosition: (success: PositionCallback) =>
-          success({ coords: coordinates } as GeolocationPosition),
-      },
-    },
+    value: {},
   });
   t.after(() => Object.defineProperty(globalThis, "navigator", descriptor));
-  const fetch = t.mock.method(globalThis, "fetch", async () => {
-    throw new Error("timeout");
-  });
-  assert.deepEqual(await currentPosition(), {
-    coordinates,
-    locatedCity: undefined,
-  });
-  assert.equal(fetch.mock.callCount(), 1);
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (path: string, init?: RequestInit) => {
+      if (path.includes("ipify")) return Response.json({ ip: "36.101.1.1" });
+      if (init?.body === "{}")
+        return Response.json({ message: "unavailable" }, { status: 503 });
+      assert.deepEqual(JSON.parse(init?.body as string), { ip: "36.101.1.1" });
+      return Response.json({ locatedCity: "海口市", scope: [] });
+    },
+  );
+  assert.equal((await currentPosition()).locatedCity, "海口市");
 });

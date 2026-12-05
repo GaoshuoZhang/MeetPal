@@ -4,12 +4,7 @@ import fs from "node:fs/promises";
 import assert from "node:assert/strict";
 import crypto from "node:crypto";
 const base = process.env.MEETPAL_URL || "http://127.0.0.1:4311";
-const accounts = JSON.parse(
-  await fs.readFile(
-    new URL("../../../.seed-accounts.json", import.meta.url),
-    "utf8",
-  ),
-);
+
 const ids = JSON.parse(
   await fs.readFile(
     new URL("../../api/src/seed-identities.json", import.meta.url),
@@ -74,22 +69,24 @@ try {
     );
   }
   await page.getByRole("button", { name: "登录后查看", exact: true }).click();
-  const username = page.locator('input[name="username"]'),
-    password = page.locator('input[name="password"]');
+  const phone = page.locator('input[name="phone"]');
   check(
-    "account fields declare names and typing policy",
-    (await username.getAttribute("spellcheck")) === "false" &&
-      (await username.getAttribute("autocapitalize")) === "none",
+    "phone input supports mobile autofill",
+    (await phone.getAttribute("autocomplete")) === "tel-national",
   );
-  await username.fill(accounts.zhang.username);
-  await password.fill(accounts.zhang.password);
-  await page.getByRole("button", { name: "显示输入内容", exact: true }).click();
   check(
-    "password visibility toggle",
-    (await password.getAttribute("type")) === "text",
+    "resident login has no password field",
+    (await page.locator('input[type="password"]').count()) === 0,
   );
-  await page.getByRole("button", { name: "隐藏输入内容", exact: true }).click();
-  await page.getByRole("button", { name: "登录并继续", exact: true }).click();
+  const publicConfig = await (
+    await context.request.get(base + "/api/v1/settings/public")
+  ).json();
+  const demoName = publicConfig.demoAccounts.find(
+    (u) => u.id === ids.user.chen,
+  ).name;
+  await page
+    .getByRole("button", { name: `${demoName} · 演示`, exact: true })
+    .click();
   await page.locator("dialog").waitFor({ state: "detached" });
   check(
     "contextual login retains destination",
@@ -109,6 +106,15 @@ try {
         ? route.abort("internetdisconnected")
         : route.fulfill({ json: snapshot });
     if (path.includes("/auth/")) return route.continue();
+    if (path.includes("/geo/")) return route.fallback();
+    if (path.includes("/me/drafts/"))
+      return route.fulfill({
+        json:
+          route.request().method() === "GET"
+            ? { data: null, updatedAt: null }
+            : { ok: true },
+      });
+    if (route.request().method() === "GET") return route.continue();
     writes.push({
       path,
       body: route.request().postDataJSON(),
@@ -135,6 +141,16 @@ try {
       title: "界面核验计划",
       description: "一起在公共地点见面。",
       place: "邻里中心",
+      placeLocation: {
+        id: "fixture",
+        name: "邻里中心",
+        address: "海口市邻里中心",
+        city: "海口市",
+        adcode: "460105",
+        latitude: 20,
+        longitude: 110,
+        coordinateSystem: "gcj02",
+      },
       time: "09:00",
       date: "2099-01-01",
       cycle: { kind: "weekly", calendar: "solar", days: [2, 6] },
@@ -223,7 +239,9 @@ try {
     const main = await page.locator("main").boundingBox();
     check(
       `large lunar ${width}: primary action reachable`,
-      rect.y >= main.y && rect.y + rect.height <= main.y + main.height + 1,
+      rect.y >= main.y &&
+        rect.y + rect.height <=
+          (await page.locator(".tabbar").boundingBox()).y + 1,
     );
     check(
       `large lunar ${width}: no horizontal overflow`,
@@ -265,8 +283,13 @@ try {
     (await page.locator('[aria-invalid="true"]').count()) === 3,
   );
   await page.locator('[name="capacity"]').fill("8");
-  await page.locator('[name="effort"]').fill("全程坐着");
-  await page.locator('[name="cost"]').fill("免费");
+  await page.getByRole("button", { name: "轻松慢走", exact: true }).click();
+  await page
+    .locator("fieldset")
+    .filter({ has: page.locator("legend", { hasText: "费用说明" }) })
+    .getByRole("button", { name: "另行说明", exact: true })
+    .click();
+  await page.locator('[name="cost"]').fill("免费，交通自理");
   await next();
   await page
     .getByRole("button", { name: "确认发布活动", exact: true })
@@ -277,12 +300,10 @@ try {
       .getByRole("button", { name: "确认发布活动", exact: true })
       .count()) === 1,
   );
-  await page
-    .getByRole("button", { name: "修改：说说这次活动", exact: true })
-    .click();
+  await page.locator(".preview-row").filter({ hasText: "活动名" }).click();
   await page.locator('[name="title"]').fill("核对后修改的活动");
   await page
-    .getByRole("button", { name: "保存并返回核对", exact: true })
+    .getByRole("button", { name: "保存并继续核对", exact: true })
     .click();
   await page.locator(".preview-table").waitFor();
   check(
@@ -321,6 +342,7 @@ try {
   ]);
   fresh();
   const team = snapshot.teams.find((t) => t.id === ids.team.fishing);
+  snapshot.proposals = snapshot.proposals.filter((p) => p.teamId !== team.id);
   team.version += 1;
   team.time = "11:00";
   await openDraft(
@@ -332,6 +354,8 @@ try {
       version: team.version - 1,
       title: "我的草稿队名",
       time: "08:00",
+      place: "草稿集合地点",
+      placeLocation: { ...team.placeLocation, name: "草稿集合地点", address: "草稿地点地址", latitude: 20.123 },
     }),
     team.id,
   );
@@ -342,6 +366,8 @@ try {
       .count()) === 1,
   );
   await page.getByLabel("保留我的小队名").check();
+  await page.getByLabel("保留我的集合点", { exact: true }).check();
+  assert.equal(await page.getByLabel("保留我的地点地址").count(), 0);
   await page
     .getByRole("button", { name: "按所选内容重新核对", exact: true })
     .click();
@@ -354,6 +380,10 @@ try {
       writes.at(-1).body.time === "11:00" &&
       writes.at(-1).body.title === "我的草稿队名",
   );
+  check("conflict recovery keeps venue name and coordinates together",
+    writes.at(-1).body.place === "草稿集合地点" &&
+    writes.at(-1).body.placeLocation.name === "草稿集合地点" &&
+    writes.at(-1).body.placeLocation.latitude === 20.123);
   check(
     "proposal outcome is explicit",
     (await page.locator(".result-status").innerText()).includes(
@@ -422,6 +452,9 @@ try {
   await page.keyboard.press("Escape");
   fresh();
   const coast = snapshot.activities.find((a) => a.id === ids.activity.coast);
+  coast.hostId = ids.user.lin;
+  coast.status = "open";
+  coast.date = "2099-01-01";
   delete coast.registrations[snapshot.identity];
   coast.nearby = "destination";
   coast.registrationCount = 1;
@@ -567,11 +600,11 @@ try {
   await go("/");
   snapshotFails = true;
   await page.locator(".city-trigger").click();
-  await page.getByLabel("选择城市").selectOption("海口市");
+  await page.getByLabel("或者看看其他城市").selectOption("海口市");
   await page.getByRole("button", { name: "查看这个城市", exact: true }).click();
   await page.locator(".city-panel .error").waitFor();
   snapshotFails = false;
-  await page.getByLabel("选择城市").selectOption("海口市");
+  await page.getByLabel("或者看看其他城市").selectOption("海口市");
   await page.getByRole("button", { name: "查看这个城市", exact: true }).click();
   await page.locator("dialog").waitFor({ state: "detached" });
   check("successful city retry clears stale inline error", true);

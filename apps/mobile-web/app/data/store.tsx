@@ -27,6 +27,7 @@ const empty: Database = {
 };
 let current = empty;
 let drafts: Record<string, Draft> = {};
+const draftRevisions = new Map<string, string | null>();
 let draftWarning = "",
   needsSync = false;
 let input: LocatedPosition & { city?: string } = {};
@@ -143,6 +144,9 @@ export const apiRepository = {
     const ticket = ++locationRequest;
     const position = await currentPosition();
     if (ticket !== locationRequest) return;
+    // A transient GPS/IP failure must not replace the last usable location.
+    if (!position.coordinates && !position.locatedCity)
+      throw new Error("暂时无法更新位置，请稍后重试。");
     await this.refresh(position, false);
     if (ticket !== locationRequest) return;
     try {
@@ -163,6 +167,42 @@ export const apiRepository = {
     } finally {
       selectingCity--;
     }
+  },
+  async loadCloudDraft(key: string) {
+    if (!current.identity || !key.startsWith(`${current.identity}:`)) return;
+    const slot = key.slice(key.indexOf(":") + 1);
+    const result = await request<{
+      data: Draft | null;
+      updatedAt: string | null;
+    }>(`/me/drafts/${slot}`);
+    if (!key.startsWith(`${current.identity}:`)) return;
+    draftRevisions.set(key, result.updatedAt);
+    if (result.data && !drafts[key]) this.saveDraft(key, result.data);
+    return drafts[key];
+  },
+  async saveCloudDraft(key: string, draft: Draft) {
+    if (!current.identity || !key.startsWith(`${current.identity}:`))
+      throw new Error("请先登录再保存草稿。");
+    if (!draftRevisions.has(key)) await this.loadCloudDraft(key);
+    if (!current.identity || !key.startsWith(`${current.identity}:`))
+      throw new Error("登录账号已变化，请重新打开草稿后再保存。");
+    const slot = key.slice(key.indexOf(":") + 1);
+    const result = await request<{ updatedAt: string }>(
+      `/me/drafts/${slot}`,
+      { data: draft, updatedAt: draftRevisions.get(key) ?? null },
+      { method: "PUT" },
+    );
+    draftRevisions.set(key, result.updatedAt);
+    this.saveDraft(key, draft);
+  },
+  async removeCloudDraft(key: string, id: string) {
+    if (!current.identity || !key.startsWith(`${current.identity}:`)) return;
+    await request(
+      `/me/drafts/${key.slice(key.indexOf(":") + 1)}?id=${encodeURIComponent(id)}`,
+      undefined,
+      { method: "DELETE" },
+    );
+    draftRevisions.delete(key);
   },
   saveDraft(key: string, draft?: Draft) {
     if (!key.startsWith(`${current.identity || "guest"}:`)) return;
@@ -187,14 +227,6 @@ export const apiRepository = {
       localStorage.setItem("meetpal-large-text", value ? "1" : "0");
     } catch {}
     notify();
-  },
-  async login(username: string, password: string, name?: string) {
-    await request(name ? "/auth/register" : "/auth/login", {
-      username,
-      password,
-      ...(name ? { name } : {}),
-    });
-    await this.refresh();
   },
   async logout() {
     await request("/auth/logout", {});

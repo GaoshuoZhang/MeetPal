@@ -1,5 +1,6 @@
 import { useApp, apiRepository } from "../data/store";
-import { useEffect } from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { CaretDownFilled, CaretUpFilled } from "@ant-design/icons";
 import { changeValue, fieldNames, vote, voteReason } from "../data/domain";
 import { residentName } from "../data/store";
 import type { Proposal, Vote } from "../data/types";
@@ -8,6 +9,9 @@ import { Empty, useAction } from "../components/ui";
 import { PageTransition } from "../components/transitions";
 
 function ProposalCard({ proposal: p }: { proposal: Proposal }) {
+  const [expanded, setExpanded] = useState(false);
+  const detailsId = useId();
+  const toggleRef = useRef<HTMLButtonElement>(null);
   const db = useApp(),
     action = useAction(),
     reason = db.teams.find((t) => t.id === p.teamId)?.hidden
@@ -21,8 +25,28 @@ function ProposalCard({ proposal: p }: { proposal: Proposal }) {
   };
   const count = (v: Vote) =>
     p.counts?.[v] ?? Object.values(p.votes).filter((x) => x === v).length;
+  const choice = p.votes[db.identity];
+  const labels = { yes: "我赞同", no: "不赞同", unsure: "不清楚" };
+  const remaining = choice === "yes" && p.status === "pending"
+    ? `还少${Math.max(0, p.threshold - count("yes"))}票`
+    : "";
+  const open = !choice || expanded;
   return (
     <section className="proposal">
+      {choice && (
+        <button
+          ref={toggleRef}
+          type="button"
+          className="proposal-toggle"
+          aria-expanded={open}
+          aria-controls={detailsId}
+          onClick={() => setExpanded((value) => !value)}
+        >
+          <span>{open ? "收起表态" : labels[choice]}{!open && remaining ? <small>{remaining}</small> : null}</span>
+          {open ? <CaretUpFilled aria-hidden="true" /> : <CaretDownFilled aria-hidden="true" />}
+        </button>
+      )}
+      <div id={detailsId} hidden={!open}>
       <p className="proposal-author">
         {residentName(p.author)}提议 · {states[p.status]}
       </p>
@@ -38,39 +62,33 @@ function ProposalCard({ proposal: p }: { proposal: Proposal }) {
           <strong>{changeValue(key, value)}</strong>
         </div>
       ))}
+      {reason && !choice ? <p className="muted">{reason}</p> : null}
       <div className="votes">
         {(
           [
-            ["yes", "赞同"],
+            ["yes", "我赞同"],
             ["no", "不赞同"],
-            ["unsure", "我不清楚"],
+            ["unsure", "不清楚"],
           ] as const
-        ).map(([value, label]) => (
+        ).filter(([value]) => !choice || value === choice).map(([value, label]) => (
           <button
             key={value}
-            disabled={!!reason || action.blocked}
+            disabled={!!choice || !!reason || action.blocked}
             aria-pressed={p.votes[db.identity] === value}
             className={p.votes[db.identity] === value ? "selected" : ""}
             onClick={() =>
-              action.run((s) => vote(s, p.id, value), "已记下您的表态。")
+              action.run((s) => vote(s, p.id, value), "", () => {
+                setExpanded(false);
+                requestAnimationFrame(() => toggleRef.current?.focus({ preventScroll: true }));
+              })
             }
           >
-            {label} {count(value)}
+            {label}
+            {value === "yes" && remaining ? <small>{remaining}</small> : null}
           </button>
         ))}
       </div>
-      <p className="muted">
-        {p.status === "pending" && (
-          <>
-            再有{Math.max(0, p.threshold - count("yes"))}位赞同即可通过；再有
-            {Math.max(0, p.threshold - count("no"))}位不赞同则不改动。
-            <br />
-          </>
-        )}
-        赞同或不赞同先达到{p.threshold}票的一方决定结果（不含提议者）。
-        {p.status === "pending" ? "结果确定前，您还可以改变想法。" : ""}
-      </p>
-      {reason ? <p className="muted">{reason}</p> : null}
+      </div>
       {action.feedback}
     </section>
   );
@@ -111,7 +129,7 @@ export default function MyTeams() {
               {db.proposals
                 .filter((p) => p.teamId === t.id && p.status === "pending")
                 .map((p) => (
-                  <ProposalCard key={p.id} proposal={p} />
+                  <ProposalCard key={`${p.id}:${db.identity}`} proposal={p} />
                 ))}
               {db.proposals.some(
                 (p) => p.teamId === t.id && p.status !== "pending",
@@ -129,7 +147,7 @@ export default function MyTeams() {
                   {db.proposals
                     .filter((p) => p.teamId === t.id && p.status !== "pending")
                     .map((p) => (
-                      <ProposalCard key={p.id} proposal={p} />
+                      <ProposalCard key={`${p.id}:${db.identity}`} proposal={p} />
                     ))}
                 </details>
               )}

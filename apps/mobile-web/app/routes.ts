@@ -8,6 +8,7 @@ export default [
   route("start", "routes/start.tsx"),
   route("start/:kind", "routes/create.tsx"),
   route("me", "routes/me.tsx"),
+  route("me/profile", "routes/profile.tsx"),
   route("me/teams", "routes/my-teams.tsx"),
   route("me/records", "routes/records.tsx"),
   route("me/records/:id", "routes/record.tsx"),

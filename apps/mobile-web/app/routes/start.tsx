@@ -1,3 +1,4 @@
+import { Icon } from "../components/icons";
 import { PageTransition, AppLink } from "../components/transitions";
 export default function Start() {
   return (
@@ -10,7 +11,7 @@ export default function Start() {
             <b>发起一次活动</b>约好一天，大家报名参加
           </span>
           <span className="chevron" aria-hidden="true">
-            ›
+            <Icon name="next" />
           </span>
         </AppLink>
         <AppLink className="nav-card" to="/start/team">
@@ -18,7 +19,7 @@ export default function Start() {
             <b>建一个长期小队</b>固定时间和地点，按计划相聚
           </span>
           <span className="chevron" aria-hidden="true">
-            ›
+            <Icon name="next" />
           </span>
         </AppLink>
         <p className="muted" style={{ marginTop: 28 }}>

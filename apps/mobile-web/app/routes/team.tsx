@@ -21,6 +21,7 @@ export default function TeamDetail() {
       </div>
     );
   const member = team.members[db.identity],
+    pendingProposal = db.proposals.some((p) => p.teamId === team.id && p.status === "pending"),
     canEdit = eligible(team, db.identity, db.now),
     dates = nextDates(team.cycle, team.time, db.now);
   const date = dates[0];
@@ -72,21 +73,23 @@ export default function TeamDetail() {
             </button>
             {member ? (
               <>
-                {canEdit && !team.hidden ? (
+                {canEdit && !team.hidden && !pendingProposal ? (
                   <AppLink
                     className="btn secondary"
                     to={`/teams/${team.id}/edit`}
                   >
-                    修改小队资料
+                    提议更正小队信息
                   </AppLink>
                 ) : (
                   <button className="btn secondary" disabled>
-                    修改小队资料
+                    {pendingProposal ? "待当前提议完成" : "提议更正小队信息"}
                   </button>
                 )}
                 <p className="muted">
                   {team.hidden
                     ? "恢复展示后可继续修改。"
+                    : pendingProposal
+                      ? "当前提议完成后，可以再次提议更正小队信息。"
                     : canEdit
                       ? "您已加入满7天，可以提出修改。"
                       : `加入满7天后可修改，${dateLabel(localDate(eligibleAt(team, db.identity)))} ${new Date(Date.parse(eligibleAt(team, db.identity)) + 28_800_000).toISOString().slice(11, 16)}起可用。`}

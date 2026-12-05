@@ -26,7 +26,7 @@ export async function request<T>(
           : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(12000),
+      signal: AbortSignal.timeout(path.startsWith("/geo/") ? 45000 : 12000),
     });
   } catch {
     throw new ApiError("网络连接不畅，请检查网络后重试。", 0);
