@@ -10,11 +10,11 @@ meta:
 
 本页列出老友来当前 HTTP 接口、共享对象、权限、状态条件和外部服务契约，供前后端开发与测试使用。所有路径均以 `/api/v1` 为前缀；页面路由不是 API 路由。
 
-内容计划：通用协议、账号、居民资源、草稿、封面、地图、运营、兼容命令和外部接口。范围以控制器和校验器当前实现为准；暂无自动生成的 OpenAPI 文件，改动接口时需同步本文与共享类型。
+内容计划：通用协议、账号、居民资源、草稿、封面、语音、地图、运营、兼容命令和外部接口。范围以控制器和校验器当前实现为准；暂无自动生成的 OpenAPI 文件，改动接口时需同步本文与共享类型。
 
 ## 通用协议与错误
 
-除封面下载外，请求和响应使用 JSON。写请求必须带 `X-Meetpal-Request: 1`；请求含 `Origin` 时，该值必须属于服务器 `APP_ORIGINS`，否则返回 403。
+除封面和语音下载外，请求和响应使用 JSON。写请求必须带 `X-Meetpal-Request: 1`；请求含 `Origin` 时，该值必须属于服务器 `APP_ORIGINS`，否则返回 403。
 
 权限缩写：`公开` 不要求会话，`居民` 要求有效居民会话，`管理员` 要求有效运营会话。表中成功状态遵循 NestJS 默认值：GET、PUT、PATCH、DELETE 为 200，POST 为 201；明确标注 200 的动作除外。
 
@@ -25,7 +25,7 @@ meta:
 | 资源编号 | 资源接口使用 UUID v4；提议表态允许读取到的历史种子提议编号 |
 | 日期和时间 | `YYYY-MM-DD`、`HH:mm`；活动时间按北京时间解释，绝对时刻使用 ISO 8601 |
 | 请求体上限 | JSON 解析器上限 `3mb`；单个接口仍有更小字段或图片限制 |
-| 缓存 | 默认 `Cache-Control: no-store`；封面下载例外 |
+| 缓存 | 默认 `Cache-Control: no-store`；封面和语音下载例外 |
 | 分页 | `page≥1`，`pageSize=1…100`，默认1页/20条；`scope=public/mine`，默认 `public` |
 
 统一错误包含结构化错误和兼容消息字段：
@@ -68,7 +68,7 @@ meta:
 | `Region` | `name` 1至80字符、`adcode` 6至12位数字、`level=province/city/district/street` |
 | `Venue` | `id` 1至100、`name` 1至120、`address` 最多500、`city` 支持的城市名、`adcode`、经纬度、`coordinateSystem=gcj02/wgs84`；可选 `province/district/township` 最多80 |
 | `Cycle` | `kind=daily/weekly/monthly`、`calendar=solar/lunar`、`days:number[]` 最多31项；周0至6，公历月1至31，农历月1至30；非每天至少1天 |
-| `TeamPlan` | `title` 1至60、`description` 最多500、`cover?`、`place` 1至120、`placeLocation?`、`time`、`cycle` |
+| `TeamPlan` | `title` 1至60，去首尾空白后按汉字计2、其他字符计1，合计至少4、`description` 最多500、`cover?`、`place` 1至120、`placeLocation?`、`time`、`cycle` |
 | `cover` | 空字符串或 `/api/v1/covers/{uuid}`；新增引用须属于当前上传者，已使用的原封面可保留 |
 
 ### 活动创建对象
@@ -77,8 +77,10 @@ meta:
 
 | 字段 | 类型与条件 |
 | --- | --- |
-| `title`、`description` | 必填，分别1至60、1至500字符 |
+| `title`、`description` | 必填，分别1至60、1至500字符；标题去首尾空白后按汉字计2、其他字符计1，合计至少4 |
 | `cover` | 可选站内封面路径 |
+| `recognitionAudio`、`costAudio` | 可选站内语音路径；新增引用须属于当前居民 |
+| `accessibility` | 可选数组，最多 5 项：轮椅友好、拐杖友好、视障友好、听障友好、其它残障友好 |
 | `date`、`time` | 有效日期与时间，必须晚于服务器当前时刻 |
 | `place`、`placeLocation` | 集合点名称与地点对象；名称必须一致 |
 | `recognition` | 最多120字符；为空时必须允许电话联系 |
@@ -90,6 +92,7 @@ meta:
 | `trip.destination`、`destinationLocation` | 目的地名称与地点对象，名称一致 |
 | `trip.arrival` | `HH:mm`，不能早于出发时间，当前不表达跨日到达 |
 | `trip.recognition` | 最多120字符；开启目的地会合时必须非空 |
+| `trip.recognitionAudio` | 可选语音路径，响应保存为 `destinationRecognitionAudio` |
 | `trip.allowDestination` | 必填布尔值，表示报名者可否选择目的地会合 |
 
 ### 资源响应
@@ -147,7 +150,7 @@ meta:
 | `city` | 手动选择的受支持城市 |
 | `locatedCity` | 自动定位的受支持城市或“海外” |
 
-成功返回 `Database` 对象，顶层字段包括 `schema=1/identity/now/location/largeText/teams/activities/proposals/notices/feedback/drafts/published/names`，以及可选 `profile/settings/geo/discoveryIds/discoveryCity/availableCities/discoveryFallback`。其中 `drafts` 为空对象，云端草稿由独立接口读取；`geo.mode` 是 `precise/ip/manual/none`。
+成功返回 `Database` 对象，顶层字段包括 `schema=1/identity/now/location/largeText/teams/activities/proposals/notices/feedback/drafts/published/names`，以及可选 `profile/settings/geo/discoveryIds/discoveryCity/availableCities/discoveryFallback`。`attendeePhones` 为报名者编号到脱敏手机号的映射，仅包含当前居民发起的活动中的报名者；无号码不返回对应项，未登录或没有发起活动时为空对象。脱敏格式为 `130****0991`，不返回报名者完整手机号。其中 `drafts` 为空对象，云端草稿由独立接口读取；`geo.mode` 是 `precise/ip/manual/none`。
 
 `discoveryIds` 保留发现排序，`geo.city` 是当前定位或手选城市，`discoveryCity` 是展示邀约所在城市。跨城回退不会覆盖 `geo.city`。返回全部可见资源不等于首页应全部显示。
 
@@ -204,7 +207,7 @@ meta:
 | `POST /covers` | 居民 | `{image:纯Base64字符串}`，不能带Data URL前缀 | `{cover:"/api/v1/covers/{uuid}"}` |
 | `GET /covers/:id` | 公开 | UUID | JPEG字节；`Cache-Control: public, max-age=86400` |
 
-`Draft` 必填字段为 `id/step/kind/title/description/place/time/date/cycle/recognition/capacity/duration/effort/cost/trip/destination/arrival/destinationRecognition/allowDestination`，可选 `cover/placeLocation/contactByPhone/destinationLocation/version`。其中 `capacity` 最多2字符、`step` 为0至20；保存允许标题、地点、时间不完整，发布另做完整校验。
+`Draft` 必填字段为 `id/step/kind/title/description/place/time/date/cycle/recognition/capacity/duration/effort/cost/trip/destination/arrival/destinationRecognition/allowDestination`，可选 `cover/placeLocation/contactByPhone/destinationLocation/recognitionAudio/destinationRecognitionAudio/costAudio/accessibility/version`。其中 `capacity` 最多2字符、`step` 为0至20；保存允许标题、地点、时间不完整，发布另做完整校验。
 
 封面上传每居民每分钟20次，原始字节不超过2 MiB，Base64最多2,800,000字符。仅接受单帧 JPEG、PNG、WebP，最多40,000,000像素，服务端归一化为最大1600×1200的JPEG。图片地址公开可读，不能用来存储私人文件。
 
@@ -290,6 +293,7 @@ meta:
 | `cancelActivity` | `[activityId,reason]` |
 | `reschedule` | `[activityId,date,time,place,reason,duration,arrival,placeLocation?]` |
 | `feedback` | `[activityId,reason]` |
+| `readNotices` | `[noticeIds]`，每次最多 100 个编号；只标记当前居民自己的通知，写入 `readAt` |
 
 内部接口分为以下边界：
 
@@ -348,3 +352,14 @@ async function correctTitle(teamId: string, version: number) {
 新建资源前生成一个 UUID v4 作为草稿编号，并在重试时保留该编号。资源发布接口放入 `Idempotency-Key`，命令发布放入 `Draft.id`；有效载荷不变才可复用。响应丢失时可重试同一发布，不能立即生成新编号，否则会创建另一份邀约。
 
 发布后重新拉取快照；拉取失败不代表发布失败。对报名、结束等状态动作也应先重新读取结果，再决定是否重试，避免让成功操作被网络错误文案掩盖。
+
+活动按北京时间次日零点自动结束，居民界面不再调用手动结束接口；旧接口保留兼容。后台任务在启动时补处理过期活动，保持已取消、未举办及到场记录不变。
+
+## 活动语音说明
+
+登录居民上传录音后，再把返回路径写入活动或草稿。播放地址公开，不能用于私密文件。
+
+- `POST /voices`：字段为 `audio`（纯 Base64）、`mime`（audio/webm、audio/mp4 或 audio/ogg）、`seconds`（大于 0，不超过 60）；返回 `{voice}`，字节上限 2 MiB，每居民每分钟 30 次
+- `GET /voices/:id`：返回录音字节；支持 `bytes=start-end` 范围请求，成功为 206，越界为 416；缓存一天
+- 活动及草稿增加可选 `recognitionAudio`、`costAudio`、`accessibility`；目的地输入的 `trip.recognitionAudio` 对应活动的 `destinationRecognitionAudio`。发布时校验录音属于当前用户。
+- 录音采用按住开始、松手完成，前端到 60 秒自动停止；麦克风要求浏览器支持且处于安全上下文（HTTPS 或 localhost）。

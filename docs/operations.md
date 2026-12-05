@@ -30,7 +30,7 @@ pnpm run setup
 pnpm dev
 ```
 
-`setup` 补齐根目录 `.env`，启动数据库、构建共享包、生成 Prisma Client、迁移并填充样例数据。它不清空现有业务数据，但会补齐样例账号，并根据环境配置同步管理员。生产升级不要重复执行 `setup`，使用后文的迁移步骤。
+`setup` 补齐根目录 `.env`，启动数据库、构建共享包、生成 Prisma Client、迁移并填充样例数据。它不清空现有业务数据；数据库没有管理员时才根据环境配置创建管理员，已有管理员不会被覆盖。生产升级不要重复执行 `setup`，使用后文的迁移步骤。
 
 通过[客户端](http://127.0.0.1:4311)、[运营后台](http://127.0.0.1:4312)和[健康检查](http://127.0.0.1:4310/api/v1/health)验证服务。健康检查应返回 `{"status":"ok","database":"up"}`。
 
@@ -43,7 +43,7 @@ API 从工作目录上两级读取 `.env`，因此应通过包脚本启动，或
 | `MYSQL_PASSWORD` | 本地数据库业务账号密码；Compose 初始化和 API 默认连接都使用它 |
 | `MYSQL_ROOT_PASSWORD` | 数据库初始化管理密码 |
 | `DATABASE_URL` | 可选，覆盖 API 的默认连接；格式为 `mysql://用户名:编码后的密码@主机:端口/库名`，不改变 Compose 容器配置 |
-| `ADMIN_USERNAME`、`ADMIN_PASSWORD` | `seed` 初始化或更新管理员，密码至少 8 位 |
+| `ADMIN_USERNAME`、`ADMIN_PASSWORD` | `seed` 在没有管理员时创建初始管理员，密码至少 8 位；不用于修改已有管理员 |
 | `SYSTEM_CONFIG_KEY` | 64 位十六进制字符串，用于解密数据库中的短信及地图凭据；与数据库一同备份 |
 | `NODE_ENV` | 生产进程设置为 `production`，会话 Cookie 才启用 Secure |
 | `APP_ORIGINS` | 逗号分隔的客户端、后台 HTTPS 来源，不带尾部斜杠 |
@@ -58,7 +58,23 @@ API 从工作目录上两级读取 `.env`，因此应通过包脚本启动，或
 3. 启用短信后，用受控测试号码验证发送、登录和注册。自动化夹具不代表真实短信已开通。
 4. 核对注册和演示账号入口开关。生产应关闭演示入口；已有数据库配置会覆盖环境默认值。
 
-更换 `SYSTEM_CONFIG_KEY` 前必须制定凭据重加密方案；直接替换会使旧密文无法解密。管理员凭据修改后运行 `pnpm seed` 会同步管理员并撤销其旧会话，同时仍可能补齐样例数据，操作前先备份。
+更换 `SYSTEM_CONFIG_KEY` 前必须制定凭据重加密方案；直接替换会使旧密文无法解密。修改 `.env` 中的管理员凭据不会改变已有账号，重新运行 `pnpm seed` 也不会重置其密码或撤销会话；当前没有独立的管理员改密工具。
+
+## 管理本地种子数据
+
+种子包含 8 市共 160 位居民、272 场活动、32 个小队和 33 张写实主题封面。日期以运行时的北京时间为基准；默认重复执行只补缺失记录，不改期，也不覆盖已有记录。
+
+按需要执行以下命令：
+
+```powershell
+pnpm --filter @meetpal/api seed --check
+pnpm seed
+pnpm --filter @meetpal/api seed --replace
+```
+
+`--check` 只校验数据结构、图片和关联。`--replace` 仅允许连接本机数据库；它先把用户、业务与媒体保存到根目录 `backups/before-hainan-seed-*.json`，再在事务中替换数据，保留管理员、系统设置和审计。旧居民会话会失效；此备份含账号和会话数据，应按数据库备份保管，不能提交到仓库。
+
+种子替换备份是本地操作快照，没有配套的一键恢复脚本，也不包含完整系统配置；不能替代下文的完整数据库和密钥备份。演示数据使用真实地点与虚构人物、邀约，测试手机号不能用于短信登录。主题与图片来源见[种子数据说明](../apps/api/seed-assets/README.md)。
 
 ## 执行发布前检查
 
@@ -78,9 +94,14 @@ pnpm --filter @meetpal/api test:auth
 pnpm --filter @meetpal/api test:integration
 pnpm --filter @meetpal/api exec tsx scripts/check-covers-teams.ts
 pnpm --filter @meetpal/mobile-web test:e2e
+pnpm --filter @meetpal/operations test:e2e
 ```
 
 `test:maps:live` 和 `test:map-wizard:live` 调用真实地图服务，可能消耗配额，且依赖有效凭据。浏览器截图是本地模拟证据；发布前还需在实体手机、微信浏览器和大字模式验收。
+
+后台浏览器回归使用真实管理员登录、运营状态、居民资料和配置读取；暂停展示及反馈回复通过浏览器拦截模拟提交，不写入真实业务或配置。因此该脚本能验证页面闭环，不能代替这些写接口的数据库集成测试。
+
+刚替换本地海南种子后，可执行 `pnpm --filter @meetpal/api exec tsx scripts/verify-hainan-seed.ts` 核对存储数量和媒体关联，再执行 `pnpm --filter @meetpal/mobile-web exec node scripts/check-hainan-seed.mjs` 检查每市数据、分页、封面及详情入口。前者要求种子数量未被其他写入测试改变。
 
 ## 部署应用和反向代理
 
@@ -199,6 +220,7 @@ SELECT migration_name, finished_at FROM _prisma_migrations;
 | 地点无法加载 | 检查地图凭据、供应商配额和网络；清除浏览器临时地点缓存后复测 |
 | 短信不可用 | 检查后台短信开关、签名、授权、余额及供应商请求结果；避免连续重发触发限流 |
 | 封面上传失败 | 检查图片格式/尺寸、请求体大小和代理限制；上传接口不接受 SVG |
+| 无法录音或上传语音 | 检查 HTTPS、麦克风权限、浏览器录音格式、2 MiB 限制与 VoiceClip 迁移 |
 | 数据库凭据无法解密 | 恢复与备份配套的 `SYSTEM_CONFIG_KEY`，不要用新密钥强行覆盖旧配置 |
 | 更新后页面空白或旧资源 404 | 核对静态产物是否完整、SPA 回退及浏览器缓存，恢复上一版完整产物 |
 | 写请求变慢 | 检查长事务和数据库负载；当前业务写入通过全局 `MutationLock` 串行，不应直接增加进程数宣称解决吞吐 |
@@ -212,3 +234,9 @@ SELECT migration_name, finished_at FROM _prisma_migrations;
 最后一名成员离队会硬删除小队及关联成员、提议和相关通知，前台没有撤销入口。若需要灾难恢复，只能从备份恢复到隔离环境后制定恢复方案，不能承诺页面可找回。已上传但未引用的封面目前没有自动清理任务，应监测增长并在实现引用核对后再安排清理。
 
 上线验收需记录这些结果：健康检查、真实短信、真实地图、生产来源限制、居民与后台会话隔离、封面上传、备份恢复演练和实体手机使用。可用性、吞吐和恢复时间目前没有生产测量结论，目标见[项目计划书](project-plan.md)。
+
+## 自动结束活动
+
+API 按北京时间每日零点结束之前日期仍为 open 的活动。启动时补处理遗漏记录，多实例通过数据库全局锁串行；失败记录日志并在一分钟后重试。无需额外配置系统 cron。该任务保留已取消、未举办及到场结果，不发送结束通知。
+
+录音说明使用 `VoiceClip` 数据表。部署包含语音说明的版本时，先执行 Prisma migration（`20261206010000_voice_clips`），再生成客户端及启动 API。备份数据库时应包含此表；它保存活动录音的二进制内容。

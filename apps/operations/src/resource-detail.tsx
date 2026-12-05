@@ -53,4 +53,3 @@ export default function ResourceDetail({resource,kind,now,name,openResident}:{re
   ]} pagination={{pageSize:10,showSizeChanger:false}}/></>}
  </div>;
 }
-

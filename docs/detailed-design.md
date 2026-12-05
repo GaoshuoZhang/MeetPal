@@ -50,10 +50,14 @@ classDiagram
 | `GeoController`、`Amap` | IP/GPS 定位、行政区、地点搜索 | 高德、海外 IP 补充服务；不修改业务状态 |
 | `DraftsController` | 账号隔离草稿、版本校验 | 数据库行锁；不完整输入与发布输入分开校验 |
 | `CoversController` | 图片解码、归一化、存储和下载 | sharp、`CoverImage`；业务关联由命令层检查 |
+| `VoicesController` | 录音上传、格式检查与范围下载 | `VoiceClip`；新增引用由命令层检查归属 |
+| `ActivityRolloverService` | 启动补处理与零点结束过期活动 | 全局变更锁；保留已有到场结果 |
 | `repository` | 读取领域状态，持久化前后差异 | Prisma 事务、关系级联和全局变更锁 |
 | `settings` | 公共配置、管理员配置、凭据加密 | 环境密钥和系统配置表 |
 | `packages/domain` | 小队、提议、活动、日历、错误分类 | 无数据库和网络依赖，函数接收状态与参数 |
 | 客户端 `apiRepository` | 拉取快照、序列控制、草稿与同步提示 | `request` 封装、浏览器存储 |
+| 后台 `workbench` | 列表筛选、分页、关联详情与处理入口 | 按编号建立 Map；请求序号防止过期刷新覆盖 |
+| 后台 `resource-detail` | 展示活动、小队字段及参与关系 | 按需加载；使用现有运营状态，不重复请求完整业务状态 |
 
 ## 数据库表与关联
 
@@ -77,6 +81,7 @@ Prisma 将业务实体分成固定列和 JSON 数据。下表列出所有模型�
 | `SystemSetting` | `key varchar(64)`、`value json`、`updatedAt datetime` | PK `key`；更新时刷新时间；系统配置使用键 `system` |
 | `InvitationDraft` | `userId varchar(64)`、`slot varchar(80)`、`data json`、`updatedAt datetime` | 联合 PK `(userId,slot)`；账号外键级联删除 |
 | `CoverImage` | `id varchar(36)`、`ownerId varchar(64)`、`data longblob`、`createdAt datetime=now` | PK `id`；索引 `ownerId`；没有账号或资源外键 |
+| `VoiceClip` | `id varchar(36)`、`ownerId varchar(64)`、`mime varchar(40)`、`data longblob`、`createdAt datetime=now` | PK `id`；索引 `ownerId`；没有账号或资源外键 |
 
 关系图只画数据库真实外键，避免将逻辑编号误认为级联关系：
 
@@ -99,14 +104,14 @@ erDiagram
 | --- | --- |
 | `TeamPlan` | `title`、`description`、可选 `cover`、`place`、可选 `placeLocation`、`time`、`cycle` |
 | `Team` | 计划字段加 `id`、`art`、`distance`、`members: {userId: joinedAt}`、`version`；返回时可有 `creatorId`、`memberCount`、`hidden` |
-| `Activity` | `id/title/description/cover/art/date/time/place/placeLocation/distance/hostId/recognition/contactByPhone/capacity/durationHours/effort/cost`；出游含 `destination/destinationLocation/arrival/destinationRecognition/allowDestination`；另有 `registrations/status/changes/version` |
+| `Activity` | `id/title/description/cover/art/date/time/place/placeLocation/distance/hostId/recognition/contactByPhone/capacity/durationHours/effort/cost`；可选 `recognitionAudio/costAudio/accessibility`；出游含 `destination/destinationLocation/arrival/destinationRecognition/destinationRecognitionAudio/allowDestination`；另有 `registrations/status/changes/version` |
 | `Proposal` | `id/teamId/author`、仅变更字段组成的 `before/after`、创建时其他成员 `candidates`、创建时人数 `total`、`threshold`、`votes`、`status`；返回时附 `counts` |
-| `Notice` | `id/userId/title/body/href/at`；`href` 是客户端路由 |
+| `Notice` | `id/userId/title/body/href/at`、可选 `readAt`；`href` 是客户端路由，缺少 `readAt` 表示未读 |
 | `Feedback` | `id/userId/activityId/reason/at`；状态与回复来自固定列 |
 | `Draft` | 计划和活动字段、`id/kind/step`、字符串 `capacity/duration`、`trip`、可选 `version`；目的地字段平铺 |
 | `SystemSetting.value` | 应用名、注册/演示/短信开关、签名和模板号；`credentials`、`mapCredential` 存加密值 |
 
-`art` 是 `chess/walk/fishing/coast` 之一，用于没有上传照片时的示意图。`cover` 是站内 `/api/v1/covers/{uuid}`，空字符串表示恢复示意图。
+`art` 是 `chess/walk/fishing/coast` 之一，用于没有上传照片时的示意图。`cover` 是站内 `/api/v1/covers/{uuid}`，空字符串表示恢复示意图。语音字段使用 `/api/v1/voices/{uuid}`；展示时优先播放录音，不把“语音说明”占位文本当作实际内容。
 
 ### 地点与周期值对象
 
@@ -150,7 +155,7 @@ stateDiagram-v2
 
 ## 活动状态、报名与联系人
 
-数据库只存 `open/ended/cancelled/not-held`。`open` 根据当前时间派生 `upcoming` 或 `started`，预计时长不会自动结束活动。
+数据库只存 `open/ended/cancelled/not-held`。`open` 根据北京时间派生 `upcoming`、`started` 或跨日后的 `ended`。预计时长不决定结束时间；API 的 ActivityRolloverService 在零点及启动时通过全局事务锁持久化过期活动的 `ended` 状态，递增版本，保留到场记录。
 
 | 动作 | 前提 | 结果 |
 | --- | --- | --- |
@@ -159,7 +164,7 @@ stateDiagram-v2
 | 取消报名 | 尚未开始 | 删除本人报名 |
 | 今天来不了 | 已开始、已报名、尚未标记到场 | `attendance=unavailable` |
 | 发起人点名 | 已开始且未结束 | 到场设 `present`，撤销到场设 `pending` |
-| 确认举办结束 | 已开始、发起人操作 | `ended`；若 `checked=true`，剩余 `pending` 设 `absent` |
+| 自动结束 | 北京时间活动日期已过 | `ended`，保持报名与到场状态不变 |
 | 确认未举办 | 已开始、发起人操作 | `not-held` |
 | 取消活动 | 尚未开始、发起人填写原因 | `cancelled`，通知报名者 |
 | 调整安排 | 尚未开始、发起人填写未来时间和原因 | 更新日期/集合点/时长/到达时间，版本递增并通知 |
@@ -181,7 +186,15 @@ stateDiagram-v2
 
 图片选择组件接受不超过20 MiB的照片，先缩放转JPEG再上传；API独立限制收到的图片为单帧JPEG、PNG或WebP。API收到的解码字节不超过2 MiB，像素不超过40,000,000；输出在1600×1200内等比缩小，不放大，转JPEG并去除原始元信息。详情页采用4:3显示框，不要求原始照片恰好为该比例。
 
-客户端请求序号阻止较旧的快照覆盖新结果，并合并后台刷新。页面通过约 30 秒刷新和回到前台时刷新更新状态；这是轮询，不是实时推送。定位失败保留上次可用位置，手动选城和大字偏好保存在浏览器。
+客户端请求序号阻止较旧的快照覆盖新结果，并合并后台刷新。可见页面每 5 秒刷新，并在窗口重新获得焦点或回到前台时同步；这是轮询，不是实时推送。定位失败保留上次可用位置，手动选城和大字偏好保存在浏览器。
+
+首页先按发现范围和排序规则计算完整列表，再以每页 10 张卡片分页。城市、身份或排序变化时回到第一页；数据减少时把页码限制在有效范围内。
+
+活动页和我的页支持下拉刷新。成功请求不足 500 ms 时，加载图标额外停留随机 500 至 1500 ms；成功提示显示 400 ms，再平滑收起提示区域。失败提示与成功提示分开，页面切换后不继续写入旧提示状态。
+
+录音由浏览器 MediaRecorder 生成，最长 60 秒，短于 300 ms 时不上传。服务端校验格式头、声明类型与 2 MiB 字节上限；这些检查不等于完整解码或内容审核。核对页与详情使用统一播放器，显示播放状态和进度。
+
+后台在工作台建立活动、小队、居民索引，搜索输入使用延迟值更新列表，避免每次关联展示都扫描完整集合。居民详情、资源详情与系统配置使用独立懒加载模块；录音控件设为 `preload="none"`，只有播放时才请求内容。分页、筛选和索引仍基于完整运营快照，没有数据库分页或服务端搜索。
 
 ## 变更时的测试边界
 
