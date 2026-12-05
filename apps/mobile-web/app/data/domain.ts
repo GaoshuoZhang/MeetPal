@@ -11,6 +11,7 @@ export {
   activityState,
   statusLabel,
   eligible,
+  canEditTeam,
   eligibleAt,
   teamPlan,
   changeValue,
@@ -113,6 +114,7 @@ export function publish(_db: Database, draft: Draft) {
     const body: CreateTeamInput = {
       title: draft.title,
       description: draft.description,
+      cover: draft.cover,
       place: draft.place,
       placeLocation: draft.placeLocation,
       time: draft.time,
@@ -123,6 +125,7 @@ export function publish(_db: Database, draft: Draft) {
   const body: CreateActivityInput = {
     title: draft.title,
     description: draft.description,
+      cover: draft.cover,
     place: draft.place,
     placeLocation: draft.placeLocation,
     time: draft.time,
@@ -145,3 +148,5 @@ export function publish(_db: Database, draft: Draft) {
   };
   return mutate("/activities", body, "POST", draft.id);
 }
+
+export const updateActivityCover = (id: string, cover: string) => mutate(`${activity(id)}/cover`, { cover }, "PUT");

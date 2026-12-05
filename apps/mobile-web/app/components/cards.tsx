@@ -19,7 +19,7 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
   const joined = team?.members[db.identity],
     registered = activity?.registrations[db.identity];
   const full =
-    activity &&
+    activity && activity.capacity !== 0 &&
     (activity.registrationCount ??
       Object.keys(activity.registrations).length) >= activity.capacity;
   const corner = registered ? "registered" : full ? "full" : undefined;
@@ -131,7 +131,7 @@ export function TeamCard({ team }: { team: Team }) {
       <SharedImage
         id={team.id}
         className="team-mini"
-        src={`/images/${team.art}.webp`}
+        src={team.cover || `/images/${team.art}.webp`}
         alt=""
       />
       <p className="detail-tag">
@@ -170,10 +170,10 @@ export function RecordCard({ activity }: { activity: Activity }) {
       <div className="thumb">
         <SharedImage
           id={activity.id}
-          src={`/images/${activity.art}.webp`}
+          src={activity.cover || `/images/${activity.art}.webp`}
           alt=""
         />
-        <span className="art-label">示意图</span>
+        {!activity.cover && <span className="art-label">示意图</span>}
       </div>
       <div className="card-copy">
         <p className="detail-tag">

@@ -62,7 +62,7 @@ export const apiRepository = {
   serverSnapshot: () => empty,
   get warning() {
     return needsSync
-      ? "已保存。暂时没能显示最新安排，请点“重新加载”查看。"
+      ? "已保存，最新安排暂未加载。请重新加载。"
       : warning || draftWarning;
   },
   get needsSync() {

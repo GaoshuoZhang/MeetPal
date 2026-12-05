@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createSeed } from "../../tests/fixture.ts";
+import { createSeed, residents } from "../../tests/fixture.ts";
 
 test("repeating an unchanged pending team edit creates only one proposal", () => {
   const db = createSeed(),
@@ -26,6 +26,7 @@ import {
   cannotAttend,
   editTeam,
   eligible,
+  canEditTeam,
   finishActivity,
   joinTeam,
   markAttendance,
@@ -39,6 +40,18 @@ import {
   voteReason,
 } from "@meetpal/domain";
 import type { Draft } from "./types.ts";
+
+test("unlimited activity accepts registrations beyond the former capacity", () => {
+  const db = createSeed(), activity = db.activities[0];
+  activity.capacity = 0;
+  activity.date = "2099-01-01";
+  activity.registrations = {};
+  for (const user of Object.keys(residents).filter(id => id !== activity.hostId)) {
+    db.identity = user;
+    register(db, activity.id, "origin");
+    assert(activity.registrations[user]);
+  }
+});
 
 test("unchanged venue JSON key order does not propose a location edit", () => {
   const db = createSeed(),
@@ -144,17 +157,15 @@ test("four member threshold is one; candidate eligibility is evaluated at vote t
   assert.equal(t.time, "10:00");
   assert.equal(p.status, "approved");
 });
-test("pending proposal blocks other edits, including when members drop to three", () => {
+test("pending proposal blocks larger teams; small teams update directly", () => {
   const s = createSeed(), t = s.teams.find((t) => t.id === "fishing")!;
   for (const identity of ["zhang", "li"]) {
     s.identity = identity;
     assert.throws(() => editTeam(s, t.id, { ...teamPlan(t), time: "09:00" }, t.version), /待当前提议完成/);
   }
   t.members = Object.fromEntries(Object.entries(t.members).filter(([id]) => ["zhang", "lin", "li"].includes(id)));
-  assert.throws(() => editTeam(s, t.id, { ...teamPlan(t), time: "09:00" }, t.version), /待当前提议完成/);
-  assert.equal(t.time, "07:30");
-  s.proposals[0].status = "rejected";
   assert.equal(editTeam(s, t.id, { ...teamPlan(t), time: "09:00" }, t.version), "updated");
+  assert.equal(s.proposals[0].status, "stale");
 });
 
 test("15 member votes freeze at five and invalidate legacy conflicting proposals", () => {
@@ -300,4 +311,25 @@ test("records exclude team dates, deduplicate host participation and sort neares
     [...gaps].sort((a, b) => a - b),
   );
   assert(!list.some((x) => x.id === "chess"));
+});
+
+test("new members of teams with one to three members can edit immediately", () => {
+  for (const size of [1, 2, 3, 4]) {
+    const s = createSeed(), t = s.teams[0];
+    t.members = Object.fromEntries([s.identity, ...Array.from({length: size - 1}, (_, i) => `other-${i}`)].map(id => [id, s.now]));
+    s.proposals = [];
+    assert.equal(canEditTeam(t, s.identity, s.now), size <= 3);
+    assert.equal(canEditTeam(t, "outsider", s.now), false);
+    if (size <= 3) assert.equal(editTeam(s, t.id, {...teamPlan(t), title: "直接更正"}, t.version), "updated");
+    else assert.throws(() => editTeam(s, t.id, {...teamPlan(t), title: "禁止越权"}, t.version), /7天/);
+  }
+});
+test("last member leaving removes team, proposals and linked notices", () => {
+  const s = createSeed(), t = s.teams[1];
+  t.members = {[s.identity]: s.now};
+  joinTeam(s, t.id, false);
+  assert(!s.teams.some(x => x.id === t.id));
+  assert(!s.proposals.some(x => x.teamId === t.id));
+  assert(!s.notices.some(x => x.href === `/teams/${t.id}`));
+  assert.throws(() => joinTeam(s, t.id, true), /找不到/);
 });

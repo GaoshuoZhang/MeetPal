@@ -67,7 +67,10 @@ export default function Shell() {
         : null,
     );
   }, [location.key]);
+  const teamId = /^\/teams\/([^/]+)(?:\/edit)?$/.exec(location.pathname)?.[1];
+  const joinedTeamPage = !!teamId && db.teams.some((team) => team.id === teamId && !!team.members[db.identity]);
   const selectedTab =
+    joinedTeamPage ||
     location.pathname.startsWith("/me") ||
     location.pathname.startsWith("/manage")
       ? "/me"
@@ -80,7 +83,7 @@ export default function Shell() {
       else {
         addTransitionType("nav-back");
         return navigate(
-          location.pathname.startsWith("/me") ||
+          joinedTeamPage || location.pathname.startsWith("/me") ||
             location.pathname.startsWith("/manage")
             ? "/me"
             : "/",

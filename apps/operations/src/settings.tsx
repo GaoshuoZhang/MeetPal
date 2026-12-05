@@ -105,7 +105,7 @@ export default function SystemSettings() {
               name="demoLoginEnabled"
               label="演示快捷登录"
               valuePropName="checked"
-              extra="开启后，登录页显示两个演示账号。任何访问者都可以使用这些账号。"
+              extra="在登录页显示演示账号，任何人均可使用。"
             >
               <Switch />
             </Form.Item>

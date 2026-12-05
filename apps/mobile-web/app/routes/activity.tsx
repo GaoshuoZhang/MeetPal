@@ -17,7 +17,6 @@ import {
   MeetingChoices,
   MeetingInfo,
 } from "../components/activity-info";
-import { ShareButton } from "../components/share";
 import { registrationLabel } from "../data/presentation";
 
 function ActivityContent({ activity: a }: { activity: Activity }) {
@@ -33,13 +32,12 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
   );
   const [cancel, setCancel] = useState(false);
   const count = a.registrationCount ?? Object.keys(a.registrations).length,
-    available = a.capacity - count,
+    available = a.capacity === 0 ? Infinity : a.capacity - count,
     status = activityState(a, db.now),
     host = a.hostId === db.identity;
   return (
     <PageTransition>
-      <div>
-        <Art art={a.art} id={a.id} detail />
+      <div className="invitation-detail activity-detail">
         <div className="detail-body">
           <p className="detail-tag">
             单次活动 · {residentName(a.hostId)}发起
@@ -56,7 +54,7 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
           />
           {r && meeting !== r.meeting && (
             <p className="notice">
-              上方是已保存的会合安排。下方的新选择尚未保存，请点“保存新的会合点”确认。
+              新会合点尚未保存。请确认下方选择。
             </p>
           )}
           {!host && status === "upcoming" ? (
@@ -70,13 +68,15 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
           <section className="activity-primary">
             <div className="capacity">
               <span>
-                {count}人已报 / {a.capacity}人
+                {count}人已报 / {a.capacity === 0 ? "人数不限" : `${a.capacity}人`}
               </span>
               <b>{registrationLabel(a, db.now)}</b>
             </div>
-            <p className="muted">
-              {a.cost} · {a.effort}
-              {a.durationHours ? ` · 预计${a.durationHours}小时` : ""}
+
+            <p className="participation-summary">
+              <span>费用：{a.cost}</span>
+              <span>体力：{a.effort}</span>
+              {a.durationHours ? <span>预计{a.durationHours}小时</span> : null}
             </p>
             {!cancel && action.feedback}
             <div className="actions">
@@ -169,12 +169,8 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
               )}
             </div>
           </section>
+          <Art cover={a.cover} art={a.art} id={a.id} detail />
           <ActivityDescription activity={a} />
-          <div className="actions">
-            {!a.hidden && status === "upcoming" && (
-              <ShareButton href={`/activities/${a.id}`} title={a.title} />
-            )}
-          </div>
         </div>
         {cancel ? (
           <Modal

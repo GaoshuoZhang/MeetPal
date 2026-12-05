@@ -135,3 +135,11 @@ model InvitationDraft {
  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
  @@id([userId,slot])
 }
+
+model CoverImage {
+  id String @id @db.VarChar(36)
+  ownerId String @db.VarChar(64)
+  data Bytes @db.LongBlob
+  createdAt DateTime @default(now())
+  @@index([ownerId])
+}

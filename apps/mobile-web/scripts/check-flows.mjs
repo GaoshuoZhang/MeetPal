@@ -113,10 +113,10 @@ try {
     .waitFor();
   check("create team persists and navigates to detail", !!teamId);
   check(
-    "new creator observes seven-day edit wait",
+    "new small-team creator can edit immediately",
     await page
-      .getByRole("button", { name: "提议更正小队信息", exact: true })
-      .isDisabled(),
+      .getByRole("link", { name: "更正小队信息", exact: true })
+      .count() === 1,
   );
   await go("/start/activity");
   await page.getByRole("button", { name: "开始填写" }).click();
@@ -130,10 +130,9 @@ try {
   await page.getByText("这是一次出游，还要前往另一个目的地").click();
   await next();
   await pickVenue("目的地", "海湾观景台");
-  await next();
   await customChoice("目的地怎样会合", "观景台入口见");
   await next();
-  await customChoice("可报名人数", "2");
+  await page.getByLabel("自定报名人数", { exact: true }).fill("2");
   await customChoice("行走或体力说明", "轻松慢走，可随时休息");
   await customChoice("费用说明", "免费，交通自理");
   await next();
@@ -233,7 +232,7 @@ try {
   check("operator moderation persists", true);
   await go(`/teams/${teamId}`);
   await page
-    .getByText("这个小队已暂停公开展示，已有计划保留。恢复前暂不能编辑。")
+    .getByText("小队已暂停展示，暂不能更正。原计划保留。")
     .waitFor();
   check("member keeps hidden plan with explicit notice", true);
   check("no client runtime errors", errors.length === 0);

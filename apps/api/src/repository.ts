@@ -71,6 +71,13 @@ export async function writeState(
   before: Database,
   after: Database,
 ) {
+  const removedTeamIds = before.teams.filter((t) => !after.teams.some((next) => next.id === t.id)).map((t) => t.id);
+  if (removedTeamIds.length) {
+    // Memberships and proposals cascade with the team in the same transaction.
+    await tx.team.deleteMany({ where: { id: { in: removedTeamIds } } });
+    const removedNoticeIds = before.notices.filter((n) => !after.notices.some((next) => next.id === n.id)).map((n) => n.id);
+    if (removedNoticeIds.length) await tx.notice.deleteMany({ where: { id: { in: removedNoticeIds } } });
+  }
   for (const team of after.teams) {
     const old = before.teams.find((t) => t.id === team.id);
     if (!changed(old, team)) continue;

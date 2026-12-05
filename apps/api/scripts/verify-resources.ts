@@ -190,21 +190,6 @@ async function main() {
       ).status === 400 &&
         (await call("/teams", "POST", body, cookie)).status === 400,
     );
-    check(
-      "team patch enforces seven-day membership",
-      (
-        await call(
-          `/teams/${team}`,
-          "PATCH",
-          { version: 1, title: "新名称" },
-          cookie,
-        )
-      ).status === 403,
-    );
-    await db.membership.update({
-      where: { teamId_userId: { teamId: team, userId: ids[0] } },
-      data: { joinedAt: new Date(Date.now() - 8 * 86400000) },
-    });
     const update = await call(
         `/teams/${team}`,
         "PATCH",
@@ -213,7 +198,7 @@ async function main() {
       ),
       detail = await call(`/teams/${team}`, "GET", undefined, cookie);
     check(
-      "partial patch changes title without changing ID or other fields",
+      "new small-team member can patch title without changing ID or other fields",
       update.status === 200 &&
         detail.body.data.id === team &&
         detail.body.data.title === "新名称" &&

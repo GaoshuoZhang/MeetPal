@@ -301,15 +301,6 @@ body:has(dialog[open]) .screen-content {
 .nav-card {
   color: inherit;
 }
-.invitation:hover,
-.team-summary:hover,
-.nav-card:hover {
-  filter: brightness(0.97);
-}
-.invitation:active,
-.team-summary:active {
-  filter: brightness(0.92);
-}
 .btn {
   display: block;
   text-align: center;
@@ -1085,4 +1076,125 @@ body:has(dialog[open]) .app button {
 }
 .activity-contact {
   margin-top: 12px;
+}
+
+/* Keep a team's pending proposal together as a readable, expandable panel. */
+.team-plan-card {
+  border: 1px solid var(--control-border);
+  border-radius: 14px;
+  background: #fff;
+}
+.team-plan-card > .team-summary {
+  border: 0;
+  display: flow-root;
+}
+.team-plan-card:has(> .proposal) > .team-summary {
+  border-radius: 14px 14px 0 0;
+}
+.team-plan-card > .proposal {
+  margin: 0;
+  padding: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 14px 14px;
+  background: var(--paper);
+}
+.team-plan-card > .proposal .proposal-toggle {
+  border-radius: 0 0 14px 14px;
+  padding-inline: 15px;
+}
+.team-plan-card > .proposal .proposal-toggle[aria-expanded="true"] {
+  border-radius: 0;
+}
+.proposal .proposal-toggle {
+  border: 0;
+  border-radius: 12px;
+  padding: 12px;
+  gap: 12px;
+}
+.proposal-toggle[aria-expanded="true"] {
+  border-bottom: 1px solid var(--line);
+  border-radius: 12px 12px 0 0;
+}
+.proposal-body { padding: 16px 12px; }
+.proposal-body h3 { margin: 8px 0 16px; }
+.proposal-values { padding: 12px 0; border-top: 1px solid var(--line); }
+.proposal-values h4 { margin: 0 0 8px; font-size: 1rem; }
+.proposal-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.proposal-comparison > div { overflow-wrap: anywhere; }
+.proposal-value-label { display: block; color: var(--muted); font-size: .85rem; margin-bottom: 4px; }
+.proposal .votes { margin-bottom: 0; }
+.proposal .votes button.selected:disabled {
+  background: var(--pale);
+  border-color: var(--control-border);
+  color: var(--deep);
+}
+.team-leave-action { margin-top: 24px; padding-top: 20px; border-top: 1px solid var(--line); }
+
+.proposal .votes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.proposal .votes button { min-width: 0; padding: 10px 4px; overflow-wrap: anywhere; }
+.proposal .votes button span { display: inline-block; }
+
+.detail-art { height: auto; aspect-ratio: 4 / 3; }
+.detail-art.uploaded-cover img { object-fit: contain; background: var(--paper); }
+.cover-preview { width: 100%; aspect-ratio: 4 / 3; object-fit: contain; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; display: block; }
+.cover-picker { margin-block: 20px; }
+.cover-picker h3 { font-size: 1rem; }
+.cover-management { margin-block: 16px; }
+
+.location-retry { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(80%, 320px); text-align: center; }
+.location-retry .btn { width: 100%; }
+.preview-back { width: 100%; margin-block: 24px; }
+.capacity-custom { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: 12px; background: white; }
+.capacity-custom input[type="number"] { width: 3.2em; min-width: 0; min-height: 46px; border: 0; border-radius: 0; margin: 0; padding: 8px 0; background: transparent; font: inherit; line-height: 1.5; box-shadow: none; appearance: textfield; }
+.capacity-custom input::-webkit-inner-spin-button, .capacity-custom input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.capacity-custom input[type="number"]:focus-visible { outline: none; }
+.capacity-custom input[type="number"] { text-align: center; }
+.capacity-custom:focus-within { outline: 2px solid var(--deep); outline-offset: 2px; }
+
+/* Detail pages: lead with the invitation; keep photography with its description. */
+.invitation-detail .detail-body { padding: 22px 18px 28px; }
+.invitation-detail .detail-tag { margin: 0 0 6px; color: var(--muted); }
+.invitation-detail .detail-title { margin: 0 0 22px; line-height: 1.4; letter-spacing: 0; overflow-wrap: anywhere; }
+.invitation-detail .meet-info { padding: 18px; margin-bottom: 20px; border: 0; border-radius: 14px; background: var(--pale); }
+.invitation-detail .meet-time { font-size: 2rem; margin: 6px 0 14px; }
+.meet-address { margin: 4px 0 12px; font-size: .89rem; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.invitation-detail .meet-place { line-height: 1.5; }
+.invitation-detail .activity-primary { border: 0; padding: 0; margin-bottom: 28px; }
+.invitation-detail .capacity { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
+.invitation-detail .capacity > span { color: var(--muted); }
+.participation-summary { display: grid; gap: 4px; margin: 0 0 16px; color: var(--muted); font-size: .89rem; line-height: 1.6; }
+.invitation-detail .detail-art { margin: 28px 0 20px; }
+.invitation-detail .detail-desc { white-space: pre-wrap; overflow-wrap: anywhere; }
+.invitation-detail .section-heading { margin-top: 24px; }
+.invitation-detail .facts div { padding-block: 14px; }
+.invitation-detail .dates li { padding-block: 14px; flex-wrap: wrap; }
+.invitation-detail .team-leave-action { margin-top: 32px; }
+
+/* Primary entry pages share one recognizable navigation surface. */
+.start-hub .form-intro { color: var(--muted); margin-bottom: 28px; }
+.nav-card.hub-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 14px; padding: 22px 16px; margin-block: 0 16px; border: 1px solid var(--control-border); border-radius: 16px; background: white; }
+.nav-card .hub-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--pale); color: var(--brand); font-size: 24px; }
+.nav-card .hub-icon > span, .hub-card .chevron > span { color: inherit; font-size: inherit; }
+.nav-card .hub-copy { min-width: 0; }
+.nav-card .hub-copy b { color: var(--ink); font-size: 1.12rem; line-height: 1.5; margin-bottom: 4px; }
+.nav-card .hub-copy > span { display: block; color: var(--muted); font-size: .89rem; line-height: 1.6; overflow-wrap: anywhere; }
+.nav-card.hub-card .chevron { color: var(--brand); font-size: 1rem; }
+.start-hub .nav-card:hover, .me-hub .nav-card:hover { filter: none; }
+@media (hover: hover) {
+  .start-hub .hub-card:hover, .me-hub .hub-card:hover { background: var(--pale); }
+  .person-notices:hover { background: var(--pale); }
+}
+.me-hub .person { display: flex; align-items: center; gap: 16px; padding: 4px 0 24px; }
+.person-profile { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; min-height: 48px; color: var(--ink); text-decoration: none; border-radius: 12px; }
+.person-notices { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border-radius: 50%; color: var(--brand); font-size: 26px; text-decoration: none; }
+.me-hub .profile-avatar { flex-shrink: 0; }
+.person-copy { min-width: 0; flex: 1; }
+.me-hub .person h1 { min-width: 0; line-height: 1.4; margin: 0; overflow-wrap: anywhere; }
+.me-hub > .btn:not(.logout-action) { margin-bottom: 24px; }
+.me-hub .logout-action { width: auto; margin: 24px auto 0; padding-inline: 24px; }
+@media (max-width: 360px) {
+  .nav-card.hub-card { gap: 10px; padding: 18px 12px; }
+  .nav-card .hub-icon { width: 36px; height: 36px; font-size: 22px; }
+  .me-hub .person, .person-profile { gap: 12px; }
+  .me-hub .profile-avatar { width: 48px; height: 48px; font-size: 26px; }
 }

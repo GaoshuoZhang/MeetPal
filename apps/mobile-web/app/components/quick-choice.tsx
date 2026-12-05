@@ -46,7 +46,15 @@ export function QuickChoice({
             {o.label}
           </button>
         ))}
-        <button
+        {name === "capacity" ? (
+          <label className="capacity-custom">
+            <input aria-label="自定报名人数" aria-invalid={custom && error ? true : undefined} aria-describedby={error ? "capacity-error" : undefined} name="capacity" type="number" inputMode="numeric" min="1" max="99" step="1" placeholder="___"
+              value={custom ? value : ""}
+              onFocus={() => { if (!custom) { setCustom(true); onChange(""); } }}
+              onChange={(e) => { setCustom(true); onChange(e.target.value); }} />
+            人
+          </label>
+        ) : <button
           type="button"
           aria-pressed={custom}
           onClick={() => {
@@ -55,9 +63,9 @@ export function QuickChoice({
           }}
         >
           另行说明
-        </button>
+        </button>}
       </div>
-      {custom && (
+      {custom && name !== "capacity" && (
         <Field name={name} label={`${label}（另行说明）`} error={error}>
           {(attrs) => (
             <input
@@ -71,8 +79,8 @@ export function QuickChoice({
           )}
         </Field>
       )}
-      {!custom && error && (
-        <p className="field-error" role="alert">
+      {(!custom || name === "capacity") && error && (
+        <p id={name === "capacity" ? "capacity-error" : undefined} className="field-error" role="alert">
           {error}
         </p>
       )}

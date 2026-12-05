@@ -7,6 +7,7 @@ import {
 import type { Region, Venue } from "@meetpal/domain";
 import { request } from "../data/api";
 import { currentPosition } from "../data/location";
+import { cachedGeo, readGeoCache } from "../data/geo-cache";
 import { useApp } from "../data/store";
 import { Modal } from "./ui";
 import { Field } from "./field";
@@ -37,7 +38,6 @@ export function VenuePicker({
   const [regionsLoading, setRegionsLoading] = useState(false);
   const [regionError, setRegionError] = useState("");
   const [regionRetry, setRegionRetry] = useState(0);
-  const regionRequests = useRef(new Map<string, Promise<Region[]>>());
   const generation = useRef(0);
   const levels: Region["level"][] = ["province", "city", "district", "street"];
   const province = scope.find((r) => r.level === "province");
@@ -52,18 +52,17 @@ export function VenuePicker({
         ...scope.filter((r) => r.level !== "street").map((r) => r.adcode),
       ]),
     ];
-    setRegionsLoading(true);
+    const cached = parents.flatMap((parent) => {
+      const value = readGeoCache<Region[]>(`district:${parent}`);
+      return value ? [[parent, value] as const] : [];
+    });
+    setDistricts((old) => ({ ...old, ...Object.fromEntries(cached) }));
+    setRegionsLoading(cached.length !== parents.length);
     setRegionError("");
     void Promise.allSettled(
       parents.map(async (parent) => {
-        let pending = regionRequests.current.get(parent);
-        if (!pending) {
-          pending = request<{ data: Region[] }>(
-            `/geo/districts?parent=${parent}`,
-          ).then((result) => result.data);
-          regionRequests.current.set(parent, pending);
-          void pending.catch(() => regionRequests.current.delete(parent));
-        }
+        const pending = cachedGeo(`district:${parent}`, 24 * 60 * 60 * 1000, () =>
+          request<{ data: Region[] }>(`/geo/districts?parent=${parent}`).then((result) => result.data));
         return [parent, await pending] as const;
       }),
     ).then((results) => {
@@ -141,14 +140,14 @@ export function VenuePicker({
     setSearched(false);
     setNextPage(null);
     const ticket = ++generation.current;
-    if (db.geo?.scope?.length) {
-      setScope(db.geo.scope);
+    if (db.geo) {
+      setScope(db.geo.scope || []);
       return;
     }
     setScope([]);
     setBusy(true);
     try {
-      const position = await currentPosition();
+      const position = await cachedGeo("picker-position", 5 * 60 * 1000, currentPosition);
       if (generation.current === ticket) setScope(position.scope || []);
     } catch {
       if (generation.current === ticket)
@@ -180,10 +179,8 @@ export function VenuePicker({
       setSearched(false);
     }
     try {
-      const result = await request<{ data: Venue[]; nextPage: number | null }>(
-        "/geo/search",
-        { keywords: keywords.trim(), scope, page },
-      );
+      const query = { keywords: keywords.trim(), scope, page };
+      const result = await cachedGeo(`search:${JSON.stringify(query)}`, 5 * 60 * 1000, () => request<{ data: Venue[]; nextPage: number | null }>("/geo/search", query));
       if (ticket !== generation.current) return;
       setResults((old) =>
         page === 1
@@ -234,7 +231,7 @@ export function VenuePicker({
           }}
         >
           <div className="venue-search">
-            <p className="muted">选择搜索区域，选“不限”可扩大范围。</p>
+            <p className="muted">选“不限”可扩大搜索范围。</p>
             <div className="region-scope" aria-label="搜索范围">
               {scopeControl("province", "省")}
               {scopeControl("city", "市")}

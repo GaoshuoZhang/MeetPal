@@ -176,6 +176,15 @@ export class ApplicationService {
         const original = state.activities.find(a => a.id === command.args[0]);
         checkVenue(command.args[3], command.args[7] || (original?.place === command.args[3] ? original.placeLocation : undefined));
       }
+      const newCover = command.action === "publish" ? command.args[0].cover
+        : command.action === "editTeam" ? command.args[1].cover
+        : command.action === "updateActivityCover" ? command.args[1] : undefined;
+      const oldCover = command.action === "editTeam" ? state.teams.find(t => t.id === first)?.cover
+        : command.action === "updateActivityCover" ? state.activities.find(a => a.id === first)?.cover : undefined;
+      if (newCover && newCover !== oldCover) {
+        const image = await tx.coverImage.findUnique({ where: { id: newCover.split("/").at(-1)! }, select: { ownerId: true } });
+        if (!image || image.ownerId !== identity) throw new ForbiddenException("请重新上传您自己的封面图片。");
+      }
       let result: unknown;
       try {
         // Every allowed command has its own tuple schema; the browser cannot submit state.

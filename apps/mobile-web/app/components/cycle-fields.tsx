@@ -1,5 +1,5 @@
 import type { Cycle } from "../data/types";
-import { cycleLabel, lunarDay, weekdays } from "../data/calendar";
+import { lunarDay, weekdays } from "../data/calendar";
 
 export function CycleFields({
   value,
@@ -109,12 +109,6 @@ export function CycleFields({
           {error}
         </p>
       )}
-      <p className="notice">
-        已选：
-        {value.days.length || value.kind === "daily"
-          ? cycleLabel(value)
-          : "请至少选一天"}
-      </p>
       {value.kind === "monthly" && stage !== "schedule" ? (
         <details className="muted">
           <summary>遇到小月或闰月怎么办？</summary>

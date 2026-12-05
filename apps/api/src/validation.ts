@@ -39,9 +39,11 @@ export const regions = z
     }),
   )
   .max(4);
+export const cover = z.string().regex(/^$|^\/api\/v1\/covers\/[a-f0-9-]{36}$/);
 export const plan = z.object({
   title: text(60),
   description: z.string().max(500),
+  cover: cover.optional(),
   place: text(),
   placeLocation: venue.optional(),
   time,
@@ -67,6 +69,7 @@ export const draftInput = plan.extend({
   version: z.number().int().positive().optional(),
 });
 export const commands = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("updateActivityCover"), args: z.tuple([id, cover]) }),
   z.object({ action: z.literal("joinTeam"), args: z.tuple([id, z.boolean()]) }),
   z.object({
     action: z.literal("editTeam"),

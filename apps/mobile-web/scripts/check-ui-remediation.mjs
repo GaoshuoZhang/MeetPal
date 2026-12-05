@@ -187,7 +187,7 @@ try {
     { kind: "monthly", calendar: "lunar", days: [15] },
   ]) {
     await openDraft(
-      draft("team", { cycle, step: cycle.kind === "weekly" ? 3 : 4 }),
+      draft("team", { cycle, step: 3 }),
     );
     while (await page.locator('.date-grid button[aria-pressed="true"]').count())
       await page
@@ -219,14 +219,11 @@ try {
     }),
   );
   await page.getByLabel("按哪种日历").selectOption("lunar");
-  await next();
-  await page
-    .getByRole("heading", { name: "每月哪几天一起见面", exact: true })
-    .waitFor();
+  await page.getByRole("button", { name: "初八", exact: true }).waitFor();
   check(
     "switching solar 31 to lunar allows choosing replacement day",
     (await page
-      .getByRole("heading", { name: "每月哪几天一起见面", exact: true })
+      .getByRole("heading", { name: "选好以后见面的日子", exact: true })
       .count()) === 1,
   );
   await page.getByRole("button", { name: "初八", exact: true }).click();
@@ -403,7 +400,7 @@ try {
     .getByRole("button", { name: "加入小队，保存计划", exact: true })
     .click();
   await page
-    .getByText("已保存。暂时没能显示最新安排，请点“重新加载”查看。", {
+    .getByText("已保存，最新安排暂未加载。请重新加载。", {
       exact: true,
     })
     .waitFor();
@@ -417,7 +414,7 @@ try {
   snapshotFails = false;
   await page.getByRole("button", { name: "重新加载", exact: true }).click();
   await page
-    .getByRole("button", { name: "已加入 · 离开小队", exact: true })
+    .getByRole("button", { name: "离开小队", exact: true })
     .waitFor();
   check("retry refresh does not repeat mutation", writes.length === 1);
   mutation = async (route) => {
@@ -428,7 +425,7 @@ try {
     });
   };
   await page
-    .getByRole("button", { name: "已加入 · 离开小队", exact: true })
+    .getByRole("button", { name: "离开小队", exact: true })
     .click();
   await page.getByRole("button", { name: "确认离开", exact: true }).click();
   check(
@@ -520,43 +517,7 @@ try {
   );
   hostActivity.date = "2099-01-01";
   await go(`/manage/activities/${hostActivity.id}`);
-  await page.evaluate(() => {
-    Object.defineProperty(navigator, "share", {
-      configurable: true,
-      value: undefined,
-    });
-    Object.defineProperty(navigator, "clipboard", {
-      configurable: true,
-      value: {
-        writeText: async (text) => {
-          window.copied = text;
-        },
-      },
-    });
-  });
-  await page
-    .getByRole("button", { name: "分享邀约，邀邻居一起", exact: true })
-    .click();
-  check(
-    "management shares canonical public activity URL",
-    (await page.evaluate(() => window.copied)) ===
-      `${base}/activities/${hostActivity.id}`,
-  );
-  await page.evaluate(() =>
-    Object.defineProperty(navigator, "share", {
-      configurable: true,
-      value: async () => {
-        throw new DOMException("Cancelled", "AbortError");
-      },
-    }),
-  );
-  await page
-    .getByRole("button", { name: "分享邀约，邀邻居一起", exact: true })
-    .click();
-  check(
-    "native share cancellation is not an error",
-    (await page.getByRole("alert").count()) === 0,
-  );
+  check("management has no share invitation button", await page.getByRole("button", { name: /分享邀约/ }).count() === 0);
   await page
     .getByRole("button", { name: "调整时间或集合点", exact: true })
     .click();

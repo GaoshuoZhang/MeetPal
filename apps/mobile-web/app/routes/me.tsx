@@ -6,57 +6,51 @@ import { residentName } from "../data/store";
 import { records } from "../data/domain";
 import { AppLink, PageTransition } from "../components/transitions";
 import { Avatar } from "../components/avatar";
+import { CalendarOutlined, TeamOutlined, BellOutlined } from "@ant-design/icons";
 export default function Me() {
   const db = useApp(),
     teams = db.teams.filter((t) => t.members[db.identity]);
   const [login, setLogin] = useState(false),
+    [loggingOut, setLoggingOut] = useState(false),
     [error, setError] = useState("");
+  const activityCount = records(db).length;
   return (
     <PageTransition>
-      <div className="content-pad">
+      <div className="content-pad me-hub">
         <div className="person">
-          {db.identity && <Avatar value={db.profile?.avatar} />}
-          <h1>
-            {db.identity ? residentName(db.identity) : "先看看附近的邀约"}
-          </h1>
-          <p className="muted">
-            {db.identity
-              ? "下次见面，在这里找回。"
-              : "公开计划不用登录也能查看。"}
-          </p>
-        </div>
-        {db.identity && (
-          <AppLink className="btn secondary" to="/me/profile">
-            编辑个人资料
+          {db.identity ? (
+            <AppLink className="person-profile" to="/me/profile" aria-label={`${residentName(db.identity)}，编辑个人资料`}>
+              <Avatar value={db.profile?.avatar} />
+              <h1>{residentName(db.identity)}</h1>
+            </AppLink>
+          ) : (
+            <div className="person-copy">
+              <h1>先看看附近的邀约</h1>
+              <p className="muted">公开计划不用登录也能查看。</p>
+            </div>
+          )}
+          <AppLink className="person-notices" to="/me/notices" aria-label="通知">
+            <BellOutlined aria-hidden="true" />
           </AppLink>
-        )}
+        </div>
         {!db.identity && (
           <button className="btn" onClick={() => setLogin(true)}>
             登录/注册
           </button>
         )}
-        <AppLink className="nav-card" to="/me/teams">
-          <span>
-            <b>我的小队</b>固定伙伴，下次照常见
-            {teams.length ? ` · ${teams.length}个小队` : ""}
+        <AppLink className="nav-card hub-card" to="/me/teams">
+          <span className="hub-icon" aria-hidden="true"><TeamOutlined /></span>
+          <span className="hub-copy">
+            <b>我的小队</b><span>{db.identity ? `已加入 ${teams.length} 个小队` : "固定伙伴，按计划相聚"}</span>
           </span>
           <span className="chevron" aria-hidden="true">
             <Icon name="next" />
           </span>
         </AppLink>
-        <AppLink className="nav-card" to="/me/records">
-          <span>
-            <b>活动记录</b>我报名或发起的单次活动
-            {records(db).length ? ` · ${records(db).length}场` : ""}
-          </span>
-          <span className="chevron" aria-hidden="true">
-            <Icon name="next" />
-          </span>
-        </AppLink>
-        <h2 className="section-heading">需要时，在这里找</h2>
-        <AppLink className="nav-card" to="/me/notices">
-          <span>
-            <b>消息与反馈</b>安排变化、反馈回执和处理进展
+        <AppLink className="nav-card hub-card" to="/me/records">
+          <span className="hub-icon" aria-hidden="true"><CalendarOutlined /></span>
+          <span className="hub-copy">
+            <b>活动记录</b><span>{db.identity ? `已报名或发起 ${activityCount} 场活动` : "报名和发起的活动"}</span>
           </span>
           <span className="chevron" aria-hidden="true">
             <Icon name="next" />
@@ -65,12 +59,16 @@ export default function Me() {
         <Notice error>{error}</Notice>
         {db.identity && (
           <button
-            className="btn quiet"
-            onClick={() =>
-              void apiRepository.logout().catch((e) => setError(e.message))
-            }
+            className="btn quiet logout-action"
+            disabled={loggingOut}
+            onClick={async () => {
+              setLoggingOut(true); setError("");
+              try { await apiRepository.logout(); }
+              catch (e) { setError(e instanceof Error ? e.message : "退出未完成，请重试。"); }
+              finally { setLoggingOut(false); }
+            }}
           >
-            退出登录
+            {loggingOut ? "正在退出…" : "退出登录"}
           </button>
         )}
         {login && (

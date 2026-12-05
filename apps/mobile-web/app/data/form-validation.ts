@@ -6,6 +6,7 @@ export type FieldErrors = Partial<Record<keyof Draft, string>>;
 export const fieldSteps: Partial<Record<keyof Draft, string>> = {
   title: "content",
   description: "content",
+  cover: "content",
   date: "time",
   time: "time",
   duration: "time",
@@ -17,7 +18,7 @@ export const fieldSteps: Partial<Record<keyof Draft, string>> = {
   destination: "destination",
   destinationLocation: "destination",
   arrival: "destination",
-  destinationRecognition: "destination-meeting",
+  destinationRecognition: "destination",
   capacity: "participation",
   effort: "participation",
   cost: "participation",
@@ -29,7 +30,6 @@ export function draftSteps(draft: Draft) {
         "content",
         "meeting",
         "cycle",
-        ...(draft.cycle.kind === "monthly" ? ["cycle-days"] : []),
         "preview",
       ]
     : [
@@ -37,7 +37,7 @@ export function draftSteps(draft: Draft) {
         "content",
         "time",
         "meeting",
-        ...(draft.trip ? ["destination", "destination-meeting"] : []),
+        ...(draft.trip ? ["destination"] : []),
         "participation",
         "preview",
       ];
@@ -94,8 +94,9 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
     text("cost", "费用说明", 120);
     text("effort", "体力说明", 120);
     if (
+      !draft.capacity.trim() ||
       !Number.isInteger(Number(draft.capacity)) ||
-      Number(draft.capacity) < 1 ||
+      Number(draft.capacity) < 0 ||
       Number(draft.capacity) > 99
     )
       errors.capacity = "请填写1至99的整数人数。";
@@ -116,7 +117,6 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
 }
 export function stepForField(draft: Draft, name: keyof Draft) {
   if (draft.kind === "team" && name === "time") return "meeting";
-  if (name === "cycle" && draft.cycle.kind === "monthly") return "cycle-days";
   return fieldSteps[name];
 }
 export function errorsForStep(draft: Draft, step: string, now: string) {

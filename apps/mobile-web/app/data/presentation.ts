@@ -21,6 +21,7 @@ export function registrationLabel(activity: Activity, now: string) {
   const state = activityState(activity, now);
   if (state !== "upcoming")
     return state === "started" ? "报名已关闭" : statusLabel(activity, now);
+  if (activity.capacity === 0) return "人数不限";
   const available =
     activity.capacity -
     (activity.registrationCount ?? Object.keys(activity.registrations).length);

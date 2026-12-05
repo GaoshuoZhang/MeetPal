@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { todayLabels } from "../data/calendar";
-import { useApp } from "../data/store";
+import { useApp, apiRepository } from "../data/store";
 import { discover, sortInvitations } from "../data/discovery";
 import { SwapOutlined } from "@ant-design/icons";
 import { DateCard } from "../components/cards";
@@ -11,6 +11,8 @@ const shortPlaceName = (name: string) =>
 
 export default function Home() {
   const db = useApp();
+  const [locating, setLocating] = useState(false);
+  const [locationError, setLocationError] = useState("");
   const { teams, activities, discoveryIds, now } = db;
   const precise = db.geo?.mode === "precise";
   const scopeKey = `${db.identity}:${db.geo?.mode}:${db.geo?.city}:${db.discoveryCity}:${!!db.discoveryFallback}`;
@@ -103,10 +105,21 @@ export default function Home() {
             </h2>
             <p className="form-intro">
               {db.location === "none"
-                ? "点右上角的城市入口，定位附近或选择城市，就能看到当地的邀约。"
-                : "可以从右上角换个城市看看，也可以从「发起」约邻居一起。"}
+                ? "选择右上角的城市，看看当地邀约。"
+                : "换个城市看看，或发起一次邀约。"}
             </p>
           </section>
+        )}
+        {!list.length && db.location === "none" && (
+          <div className="location-retry">
+            <button type="button" className="btn secondary" disabled={locating} onClick={async () => {
+              setLocating(true); setLocationError("");
+              try { await apiRepository.locate(); }
+              catch (error) { setLocationError(error instanceof Error ? error.message : "暂时无法获取位置，请重试。"); }
+              finally { setLocating(false); }
+            }}>{locating ? "正在定位…" : "刷新位置"}</button>
+            {locationError && <p role="alert">{locationError}</p>}
+          </div>
         )}
         {pages > 1 && (
           <nav className="feed-pagination" aria-label="邀约分页">

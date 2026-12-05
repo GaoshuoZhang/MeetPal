@@ -22,6 +22,7 @@ export type TeamPatchInput = Partial<TeamPlan> & { version: number };
 export type CreateActivityInput = {
   title: string;
   description: string;
+  cover?: string;
   date: string;
   time: string;
   place: string;

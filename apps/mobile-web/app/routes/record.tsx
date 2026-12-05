@@ -52,14 +52,14 @@ export default function Record() {
   return (
     <PageTransition>
       <div>
-        <Art art={a.art} id={a.id} detail />
+        <Art cover={a.cover} art={a.art} id={a.id} detail />
         <div className="detail-body">
           <p className="detail-tag">我的活动记录 · {statusLabel(a, db.now)}</p>
           <h1 className="detail-title">{a.title}</h1>
           <MeetingInfo activity={a} meeting={r?.meeting} personal />
           <p className="notice">
             {activityState(a, db.now) === "upcoming"
-              ? "已报名，出发前可再次核对这里的会合信息。"
+              ? "已报名。出发前请核对会合安排。"
               : `参加结果：${result}`}
           </p>
           <ActivityDescription activity={a} />
@@ -136,7 +136,7 @@ export default function Record() {
               }
             >
               <p className="muted">
-                工作人员会核对，您可以在“消息与反馈”查看回复。
+                回复会显示在“消息与反馈”。
               </p>
             </ReasonForm>
           </Modal>

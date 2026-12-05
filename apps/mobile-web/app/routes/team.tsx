@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { useParams } from "react-router";
+import { useParams, useNavigate } from "react-router";
 import { useApp } from "../data/store";
 import { cycleLabel, dateLabel, localDate, nextDates } from "../data/calendar";
-import { eligible, eligibleAt, joinTeam } from "../data/domain";
+import { canEditTeam, joinTeam } from "../data/domain";
 import { distanceLabel } from "../data/discovery";
 import { Art, Empty, Modal, useAction } from "../components/ui";
 import { AppLink, PageTransition } from "../components/transitions";
-import { ShareButton } from "../components/share";
 
 export default function TeamDetail() {
+  const navigate = useNavigate();
   const { id } = useParams(),
     db = useApp(),
     action = useAction(),
@@ -21,23 +21,23 @@ export default function TeamDetail() {
       </div>
     );
   const member = team.members[db.identity],
-    pendingProposal = db.proposals.some((p) => p.teamId === team.id && p.status === "pending"),
-    canEdit = eligible(team, db.identity, db.now),
+    pendingProposal = (team.memberCount ?? Object.keys(team.members).length) > 3 && db.proposals.some((p) => p.teamId === team.id && p.status === "pending"),
+    canEdit = canEditTeam(team, db.identity, db.now),
+    smallTeam = (team.memberCount ?? Object.keys(team.members).length) <= 3,
     dates = nextDates(team.cycle, team.time, db.now);
   const date = dates[0];
   return (
     <PageTransition>
-      <div>
-        <Art art={team.art} id={team.id} detail />
+      <div className="invitation-detail team-detail">
         <div className="detail-body">
           <p className="detail-tag">
             公开小队 · {team.memberCount ?? Object.keys(team.members).length}
-            位成员
+            位成员{member ? " · 已加入" : ""}
           </p>
           <h1 className="detail-title">{team.title}</h1>
           {team.hidden && (
             <p className="notice">
-              这个小队已暂停公开展示，已有计划保留。恢复前暂不能编辑。
+              小队已暂停展示，暂不能更正。原计划保留。
             </p>
           )}
           <div className="meet-info">
@@ -47,6 +47,7 @@ export default function TeamDetail() {
             </p>
             <p className="meet-time">{team.time}</p>
             <p className="meet-place">{team.place}</p>
+            {team.placeLocation?.address && team.placeLocation.address !== team.place && <p className="meet-address">{team.placeLocation.address}</p>}
             <p className="muted">
               {cycleLabel(team.cycle)}
               {db.location !== "ip" && db.location !== "none"
@@ -54,53 +55,30 @@ export default function TeamDetail() {
                 : ""}
             </p>
           </div>
-          <p className="detail-desc">{team.description}</p>
           {!leave && action.feedback}
-          <div className="actions">
-            <button
-              className={`btn ${member ? "secondary" : ""}`}
-              disabled={action.blocked || (!member && team.hidden)}
-              onClick={() =>
-                member
-                  ? (action.clear(), setLeave(true))
-                  : action.run(
-                      (s) => joinTeam(s, team.id, true),
-                      "已加入。计划已放入「我的小队」，下次按约直接参加。",
-                    )
-              }
-            >
-              {member ? "已加入 · 离开小队" : "加入小队，保存计划"}
-            </button>
-            {member ? (
-              <>
-                {canEdit && !team.hidden && !pendingProposal ? (
-                  <AppLink
-                    className="btn secondary"
-                    to={`/teams/${team.id}/edit`}
-                  >
-                    提议更正小队信息
-                  </AppLink>
-                ) : (
-                  <button className="btn secondary" disabled>
-                    {pendingProposal ? "待当前提议完成" : "提议更正小队信息"}
-                  </button>
-                )}
-                <p className="muted">
-                  {team.hidden
-                    ? "恢复展示后可继续修改。"
-                    : pendingProposal
-                      ? "当前提议完成后，可以再次提议更正小队信息。"
-                    : canEdit
-                      ? "您已加入满7天，可以提出修改。"
-                      : `加入满7天后可修改，${dateLabel(localDate(eligibleAt(team, db.identity)))} ${new Date(Date.parse(eligibleAt(team, db.identity)) + 28_800_000).toISOString().slice(11, 16)}起可用。`}
-                </p>
-              </>
-            ) : (
-              <p className="muted">
-                加入后可在「我的小队」找回。按计划直接参加，不用逐次报名。
-              </p>
-            )}
-          </div>
+          {!member ? (
+            <div className="actions">
+              <button className="btn" disabled={action.blocked || team.hidden}
+                onClick={() => action.run((s) => joinTeam(s, team.id, true), "已加入，可在“我的小队”查看。")}
+              >加入小队，保存计划</button>
+              <p className="muted">加入后按计划见面，不用每次报名。</p>
+            </div>
+          ) : canEdit ? (
+            <div className="actions">
+              {!team.hidden && !pendingProposal ? (
+                <AppLink className="btn secondary" to={`/teams/${team.id}/edit`}>{smallTeam ? "更正小队信息" : "提议更正小队信息"}</AppLink>
+              ) : (
+                <button className="btn secondary" disabled>
+                  {pendingProposal ? "待当前提议完成" : "提议更正小队信息"}
+                </button>
+              )}
+              {team.hidden ? <p className="muted">恢复展示后可继续修改。</p> : pendingProposal ? (
+                <p className="muted">当前提议结束后可再次更正。</p>
+              ) : null}
+            </div>
+          ) : null}
+          <Art cover={team.cover} art={team.art} id={team.id} detail />
+          {team.description && <section className="detail-section"><h2 className="section-heading">小队介绍</h2><p className="detail-desc">{team.description}</p></section>}
           <h2 className="section-heading">后续安排</h2>
           <ul className="dates">
             {dates.slice(1).map((d) => (
@@ -110,11 +88,13 @@ export default function TeamDetail() {
               </li>
             ))}
           </ul>
-          <div className="actions">
-            {!team.hidden && (
-              <ShareButton href={`/teams/${team.id}`} title={team.title} />
-            )}
-          </div>
+          {member && (
+            <div className="team-leave-action">
+              <button className="btn secondary" disabled={action.blocked}
+                onClick={() => { action.clear(); setLeave(true); }}
+              >离开小队</button>
+            </div>
+          )}
         </div>
         {leave ? (
           <Modal
@@ -123,7 +103,9 @@ export default function TeamDetail() {
             close={() => setLeave(false)}
           >
             <p>
-              离开后仍能查看公开计划。再次加入时，修改和表态的7天资格会重新计算。
+              {(team.memberCount ?? Object.keys(team.members).length) === 1
+                ? "您是最后一位成员。离开后，小队及其提议记录将永久删除，无法恢复。"
+                : "离开后仍可查看公开计划。再次加入时，入队时间重新计算。"}
             </p>
             {action.feedback}
             <div className="actions">
@@ -133,8 +115,8 @@ export default function TeamDetail() {
                 onClick={() =>
                   action.run(
                     (s) => joinTeam(s, team.id, false),
-                    "已离开小队，公开计划仍可查看。",
-                    () => setLeave(false),
+                    "已离开小队。",
+                    () => { setLeave(false); void navigate("/me/teams", { replace: true }); },
                   )
                 }
               >

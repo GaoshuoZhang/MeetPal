@@ -127,7 +127,7 @@ export function Empty({
         {apiRepository.needsSync ? "已保存，最新安排暂时没能显示" : title}
       </Heading>
       {apiRepository.needsSync ? (
-        <p>请点上方的“重新加载”查看，不用再填一次。</p>
+        <p>请重新加载，无需重复填写。</p>
       ) : (
         children
       )}
@@ -149,31 +149,33 @@ export function Empty({
 }
 export function Art({
   art,
+  cover,
   detail = false,
   id,
 }: {
   art: string;
+  cover?: string;
   detail?: boolean;
   id?: string;
 }) {
   return (
-    <div className={detail ? "detail-art" : "thumb"}>
+    <div className={`${detail ? "detail-art" : "thumb"}${cover ? " uploaded-cover" : ""}`}>
       {id ? (
         <SharedImage
           id={id}
-          src={`/images/${art}.webp`}
+          src={cover || `/images/${art}.webp`}
           alt=""
           loading="eager"
         />
       ) : (
         <img
-          src={`/images/${art}.webp`}
+          src={cover || `/images/${art}.webp`}
           alt=""
           width={art === "coast" ? 1536 : 510}
           height={art === "coast" ? 456 : 564}
         />
       )}
-      <span className="art-label">示意图</span>
+      {!cover && <span className="art-label">示意图</span>}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { plan, venue } from "./validation";
+import { plan, venue, cover } from "./validation";
 import type {
   CreateActivityInput,
   CreateTeamInput,
@@ -17,13 +17,14 @@ export const createActivity: z.ZodType<CreateActivityInput> = z
   .object({
     title: text(60),
     description: text(500),
+    cover: cover.optional(),
     date: z.iso.date(),
     time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     place: text(),
     placeLocation: venue.optional(),
     recognition: z.string().max(120),
     contactByPhone: z.boolean().optional(),
-    capacity: z.number().int().min(1).max(99),
+    capacity: z.number().int().min(0).max(99),
     durationHours: z.number().positive().max(999).optional(),
     effort: text(),
     cost: text(),

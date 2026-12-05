@@ -14,6 +14,7 @@ export function MeetingInfo({
   personal?: boolean;
 }) {
   const { destination, time, place, recognition } = meetingDetails(a, meeting);
+  const address = (destination ? a.destinationLocation : a.placeLocation)?.address;
   return (
     <div className="meet-info">
       <p className="meet-date">
@@ -23,6 +24,7 @@ export function MeetingInfo({
       </p>
       <p className="meet-time">{time}</p>
       <p className="meet-place">{place}</p>
+      {address && address !== place && <p className="meet-address">{address}</p>}
       <p className="muted">
         找{residentName(a.hostId)}{recognition ? ` · ${recognition}` : ""}
       </p>

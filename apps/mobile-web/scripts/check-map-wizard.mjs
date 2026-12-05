@@ -168,7 +168,7 @@ try {
   await p.screenshot({ path: "artifacts/map-wizard/search-live.png" });
   await modal.locator(".venue-results button").first().click();
   await p.getByRole("button", { name: "在入口处等候", exact: true }).click();
-  await p.getByRole("checkbox", { name: /与您电话联系/ }).check();
+  await p.getByRole("checkbox", { name: /允许报名者看到您的电话/ }).check();
   await next();
   assert.equal(
     await p.locator(".invitation-form input[type=text]").count(),

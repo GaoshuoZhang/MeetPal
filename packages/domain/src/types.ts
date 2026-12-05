@@ -26,6 +26,7 @@ export type Cycle = {
 export type TeamPlan = {
   title: string;
   description: string;
+  cover?: string;
   place: string;
   placeLocation?: Venue;
   time: string;
@@ -54,6 +55,7 @@ export type Activity = {
   id: string;
   title: string;
   description: string;
+  cover?: string;
   art: Art;
   date: string;
   time: string;
@@ -63,6 +65,7 @@ export type Activity = {
   hostId: string;
   recognition: string;
   contactByPhone?: boolean;
+  /** 0 means unlimited registration. */
   capacity: number;
   durationHours?: number;
   effort: string;
@@ -113,6 +116,7 @@ export type Draft = {
   step: number;
   title: string;
   description: string;
+  cover?: string;
   place: string;
   placeLocation?: Venue;
   time: string;

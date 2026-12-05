@@ -26,10 +26,6 @@ function ProposalCard({ proposal: p }: { proposal: Proposal }) {
   const count = (v: Vote) =>
     p.counts?.[v] ?? Object.values(p.votes).filter((x) => x === v).length;
   const choice = p.votes[db.identity];
-  const labels = { yes: "我赞同", no: "不赞同", unsure: "不清楚" };
-  const remaining = choice === "yes" && p.status === "pending"
-    ? `还少${Math.max(0, p.threshold - count("yes"))}票`
-    : "";
   const open = !choice || expanded;
   return (
     <section className="proposal">
@@ -42,38 +38,40 @@ function ProposalCard({ proposal: p }: { proposal: Proposal }) {
           aria-controls={detailsId}
           onClick={() => setExpanded((value) => !value)}
         >
-          <span>{open ? "收起表态" : labels[choice]}{!open && remaining ? <small>{remaining}</small> : null}</span>
+          <span>{p.status === "pending" ? "待完成提议，您已表态" : states[p.status]}</span>
           {open ? <CaretUpFilled aria-hidden="true" /> : <CaretDownFilled aria-hidden="true" />}
         </button>
       )}
-      <div id={detailsId} hidden={!open}>
+      <div className="proposal-body" id={detailsId} hidden={!open}>
       <p className="proposal-author">
         {residentName(p.author)}提议 · {states[p.status]}
       </p>
       <h3>
         {p.status === "pending"
-          ? "把见面安排调整一下，您赞同吗？"
+          ? "把见面安排调整一下，您赞成吗？"
           : "这次调整的结果"}
       </h3>
       {Object.entries(p.after).map(([key, value]) => (
         <div className="proposal-values" key={key}>
-          <span>{fieldNames[key]}</span>
-          <del>{changeValue(key, p.before[key as keyof typeof p.before])}</del>
-          <strong>{changeValue(key, value)}</strong>
+          <h4>{fieldNames[key]}</h4>
+          <div className="proposal-comparison">
+            <div><span className="proposal-value-label">原安排</span>{key === "cover" && p.before.cover ? <img className="cover-preview" src={p.before.cover} alt="原封面" /> : <del>{key === "cover" ? "示意图" : changeValue(key, p.before[key as keyof typeof p.before])}</del>}</div>
+            <div><span className="proposal-value-label">提议改为</span>{key === "cover" && value ? <img className="cover-preview" src={String(value)} alt="提议封面" /> : <strong>{key === "cover" ? "示意图" : changeValue(key, value)}</strong>}</div>
+          </div>
         </div>
       ))}
       {reason && !choice ? <p className="muted">{reason}</p> : null}
       <div className="votes">
         {(
           [
-            ["yes", "我赞同"],
-            ["no", "不赞同"],
-            ["unsure", "不清楚"],
+            ["yes", "赞成"],
+            ["no", "反对"],
+            ["unsure", "弃权"],
           ] as const
-        ).filter(([value]) => !choice || value === choice).map(([value, label]) => (
+        ).map(([value, label]) => (
           <button
             key={value}
-            disabled={!!choice || !!reason || action.blocked}
+            disabled={!!reason || action.blocked}
             aria-pressed={p.votes[db.identity] === value}
             className={p.votes[db.identity] === value ? "selected" : ""}
             onClick={() =>
@@ -83,8 +81,7 @@ function ProposalCard({ proposal: p }: { proposal: Proposal }) {
               })
             }
           >
-            {label}
-            {value === "yes" && remaining ? <small>{remaining}</small> : null}
+            <span>{label}</span>{" "}<span>{count(value)} 票</span>
           </button>
         ))}
       </div>
@@ -120,17 +117,19 @@ export default function MyTeams() {
         <p className="muted">按计划直接参加，不用每次报名。</p>
         {!db.identity ? (
           <Empty level={2} login title="登录后查看我的小队">
-            <p>登录后可找回已加入的计划和待表态提议。</p>
+            <p>登录后查看已加入的小队。</p>
           </Empty>
         ) : teams.length ? (
           teams.map((t) => (
             <section className="mine-plan" key={t.id}>
+              <div className="team-plan-card">
               <TeamCard team={t} />
               {db.proposals
                 .filter((p) => p.teamId === t.id && p.status === "pending")
                 .map((p) => (
                   <ProposalCard key={`${p.id}:${db.identity}`} proposal={p} />
                 ))}
+              </div>
               {db.proposals.some(
                 (p) => p.teamId === t.id && p.status !== "pending",
               ) && (
@@ -155,7 +154,7 @@ export default function MyTeams() {
           ))
         ) : (
           <Empty level={2} title="还没有加入小队">
-            <p>从附近的邀约中找到喜欢的小队，加入后就能在这里找回。</p>
+            <p>去活动页看看，找个喜欢的小队。</p>
           </Empty>
         )}
       </div>

@@ -1,9 +1,11 @@
+import { CoverPicker } from "../components/cover-picker";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { useApp } from "../data/store";
 import { residentName } from "../data/store";
 import {
   activityState,
+  updateActivityCover,
   cancelActivity,
   finishActivity,
   markAttendance,
@@ -14,7 +16,6 @@ import { Art, Empty, Modal, useAction } from "../components/ui";
 import { PageTransition } from "../components/transitions";
 import { MeetingInfo } from "../components/activity-info";
 import type { Activity } from "../data/types";
-import { ShareButton } from "../components/share";
 import { ReasonForm, ScheduleForm } from "../components/management-forms";
 
 function Management({ activity: a }: { activity: Activity }) {
@@ -30,10 +31,11 @@ function Management({ activity: a }: { activity: Activity }) {
   return (
     <PageTransition>
       <div>
-        <Art art={a.art} id={a.id} detail />
+        <Art cover={a.cover} art={a.art} id={a.id} detail />
         <div className="detail-body">
           <p className="detail-tag">我发起的 · {statusLabel(a, db.now)}</p>
           <h1 className="detail-title">{a.title}</h1>
+          <details className="cover-management"><summary>更换活动封面</summary><CoverPicker value={a.cover} onChange={(cover) => updateActivityCover(a.id, cover)} disabled={a.hidden || action.blocked} /></details>
           <MeetingInfo activity={a} />
           {!modal && action.feedback}
           <h2 className="section-heading">报名与到场 · {entries.length}人</h2>
@@ -91,7 +93,7 @@ function Management({ activity: a }: { activity: Activity }) {
             ))
           ) : (
             <p className="empty">
-              还没有邻居报名。可以复制链接，邀请大家一起。
+              还没有人报名。
             </p>
           )}
           {a.changes.map((c, i) => (
@@ -136,9 +138,6 @@ function Management({ activity: a }: { activity: Activity }) {
                 ? "本场结果已保存"
                 : "确认本场结束"}
             </button>
-            {!a.hidden && state === "upcoming" && (
-              <ShareButton href={`/activities/${a.id}`} title={a.title} />
-            )}
           </div>
         </div>
         {modal ? (

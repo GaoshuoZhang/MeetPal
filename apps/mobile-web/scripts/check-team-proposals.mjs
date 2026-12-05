@@ -39,6 +39,7 @@ try {
       voteWrites++;
       if (failVote) return route.fulfill({ status: 503, json: { error: { message: "投票暂未保存，请重试。" } } });
       const choice = route.request().postDataJSON().choice;
+      if (proposal.votes[snapshot.identity]) proposal.counts[proposal.votes[snapshot.identity]]--;
       proposal.votes[snapshot.identity] = choice;
       proposal.counts[choice]++;
       return route.fulfill({ json: { result: null } });
@@ -49,6 +50,8 @@ try {
     return route.fallback();
   });
   await go(`/teams/${team.id}`);
+  check("joined team detail selects My tab", await page.locator(".tabbar a[aria-current=page]").getAttribute("href") === "/me");
+  check("team has no share invitation button", await page.getByRole("button", { name: /分享邀约/ }).count() === 0);
   check("pending detail edit button is disabled", await page.getByRole("button", { name: "待当前提议完成", exact: true }).isDisabled());
   await go(`/teams/${team.id}/edit`);
   await page.getByRole("heading", { name: "待当前提议完成", exact: true }).waitFor();
@@ -57,8 +60,17 @@ try {
   await go(`/teams/${team.id}`);
   await page.getByRole("link", { name: "提议更正小队信息", exact: true }).waitFor();
   check("normal team uses proposal wording", true);
+  check("eligibility hint removed", await page.getByText("您已加入满7天，可以提出修改。", { exact: true }).count() === 0);
+  check("leave is last detail action", await page.locator(".detail-body button").last().innerText() === "离开小队");
+  await page.getByRole("button", { name: "离开小队", exact: true }).click();
+  await page.getByRole("dialog").waitFor();
+  await page.getByRole("button", { name: "继续留在小队", exact: true }).click();
+  team.members[snapshot.identity] = new Date().toISOString();
+  await go(`/teams/${team.id}`);
+  check("new member has no edit entry", await page.getByText("提议更正小队信息", { exact: true }).count() === 0);
+  team.members[snapshot.identity] = "2020-01-01T00:00:00Z";
   snapshot.proposals = [proposal];
-  for (const [choice, label] of [["yes", "我赞同"], ["no", "不赞同"], ["unsure", "不清楚"]]) {
+  for (const [choice, label] of [["yes", "赞成"], ["no", "反对"], ["unsure", "弃权"]]) {
     proposal.votes = {};
     proposal.counts = { yes: 3, no: 0, unsure: 0 };
     await go("/me/teams");
@@ -66,17 +78,19 @@ try {
     check(`${choice}: three initial options`, await card.locator(".votes button:visible").count() === 3);
     if (choice === "yes") {
       failVote = true;
-      await card.getByRole("button", { name: label, exact: true }).click();
+      await card.getByRole("button", { name: new RegExp(`^${label} `) }).click();
       await page.getByRole("alert").filter({ hasText: "投票暂未保存" }).waitFor();
       check("failed vote retains options", await card.locator(".votes button:visible").count() === 3);
       failVote = false;
     }
-    await card.getByRole("button", { name: label, exact: true }).click();
+    await card.getByRole("button", { name: new RegExp(`^${label} `) }).click();
     await card.locator('.proposal-toggle[aria-expanded="false"]').waitFor();
     check(`${choice}: auto collapses after success`, await card.locator(".votes button:visible").count() === 0);
-    await card.locator(".proposal-toggle").click();
-    check(`${choice}: only selected option remains`, await card.locator(".votes button:visible").count() === 1);
-    assert.equal(await card.locator(".votes button").innerText(), label + (choice === "yes" ? "\n还少1票" : ""));
+    check(`${choice}: collapsed status wording`, await card.locator(".proposal-toggle").innerText() === "待完成提议，您已表态");
+    await card.locator(".proposal-toggle").focus();
+    await page.keyboard.press("Enter");
+    check(`${choice}: three vote cards remain`, await card.locator(".votes button:visible").count() === 3);
+    assert.equal(await card.locator('.votes button[aria-pressed="true"]').innerText(), `${label} ${proposal.counts[choice]} 票`);
     check(`${choice}: no old explanatory paragraph`, !(await card.innerText()).includes("再有"));
     await go("/me");
     await go("/me/teams");
@@ -98,7 +112,20 @@ try {
       await page.screenshot({ path: `artifacts/team-proposals/${width}-${large}.png` });
     }
   }
-  assert.equal(voteWrites, 4);
+  await page.addStyleTag({ content: "html { font-size: 200% !important; }" });
+  check("200 percent text no horizontal overflow", await page.locator("main").evaluate((el) => el.scrollWidth <= el.clientWidth + 1));
+  await page.screenshot({ path: "artifacts/team-proposals/zoom-200.png", fullPage: true });
+  await page.locator('.votes button').filter({ hasText: "反对" }).click();
+  await page.locator('.proposal-toggle[aria-expanded="false"]').waitFor();
+  await page.locator('.proposal-toggle').click();
+  check("changing vote removes previous tally", await page.getByRole("button", { name: "赞成 3 票", exact: true }).count() === 1);
+  check("changing vote records new tally", await page.getByRole("button", { name: "反对 1 票", exact: true }).getAttribute("aria-pressed") === "true");
+  proposal.status = "rejected";
+  await page.reload();
+  await page.locator(".proposal-history summary").click();
+  await page.locator(".proposal-toggle").click();
+  check("finished proposal prevents vote changes", await page.locator(".votes button:disabled").count() === 3);
+  assert.equal(voteWrites, 5);
   assert.deepEqual(errors, []);
   console.log("Team proposal browser checks passed; all votes mocked, no business data changed.");
 } finally { await browser.close(); }

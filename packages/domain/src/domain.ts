@@ -53,11 +53,15 @@ export const statusLabel = (a: Activity, now: string) =>
 export const eligible = (team: Team, user: string, now: string) =>
   Boolean(team.members[user]) &&
   Date.parse(now) - Date.parse(team.members[user]) >= WEEK;
+export const canEditTeam = (team: Team, user: string, now: string) =>
+  Boolean(team.members[user]) &&
+  ((team.memberCount ?? Object.keys(team.members).length) <= 3 || eligible(team, user, now));
 export const eligibleAt = (team: Team, user: string) =>
   new Date(Date.parse(team.members[user]) + WEEK).toISOString();
 export const teamPlan = ({
   title,
   description,
+  cover,
   place,
   placeLocation,
   time,
@@ -65,13 +69,16 @@ export const teamPlan = ({
 }: Team): TeamPlan => ({
   title,
   description,
+  cover,
   place,
   placeLocation,
   time,
   cycle: structuredClone(cycle),
 });
 export const changeValue = (key: string, value: unknown) =>
-  key === "placeLocation"
+  key === "cover"
+    ? value ? "已上传照片" : "示意图"
+    : key === "placeLocation"
     ? (value as Venue | undefined)?.address || "未填写"
     : key === "cycle"
       ? cycleLabel(value as TeamPlan["cycle"])
@@ -79,6 +86,7 @@ export const changeValue = (key: string, value: unknown) =>
 export const fieldNames: Record<string, string> = {
   title: "小队名",
   description: "介绍",
+  cover: "封面图",
   place: "集合点",
   placeLocation: "地点地址",
   time: "开始时间",
@@ -126,7 +134,14 @@ export function joinTeam(db: Database, id: string, join: boolean) {
   const user = requireUser(db),
     team = requireTeam(db, id);
   if (join) team.members[user] ??= db.now;
-  else delete team.members[user];
+  else {
+    delete team.members[user];
+    if (!Object.keys(team.members).length) {
+      db.teams = db.teams.filter((t) => t.id !== id);
+      db.proposals = db.proposals.filter((p) => p.teamId !== id);
+      db.notices = db.notices.filter((n) => n.href !== `/teams/${id}` && n.href !== `/teams/${id}/edit`);
+    }
+  }
 }
 function applyPlan(db: Database, team: Team, patch: Partial<TeamPlan>) {
   Object.assign(team, structuredClone(patch));
@@ -157,7 +172,7 @@ export function editTeam(
 ) {
   const team = requireTeam(db, id),
     user = requireUser(db);
-  if (!eligible(team, user, db.now))
+  if (!canEditTeam(team, user, db.now))
     throw new DomainError("FORBIDDEN", "本次加入满7天后，才可以修改小队资料。");
   if (team.version !== version)
     throw new DomainError(
@@ -168,13 +183,18 @@ export function editTeam(
   const before: Partial<TeamPlan> = {},
     after: Partial<TeamPlan> = {};
   for (const key of Object.keys(plan) as (keyof TeamPlan)[]) {
-    if (!sameValue(team[key], plan[key])) {
+    if (!sameValue(key === "cover" ? team.cover || "" : team[key], key === "cover" ? plan.cover || "" : plan[key])) {
       Object.assign(before, { [key]: team[key] });
       Object.assign(after, { [key]: plan[key] });
     }
   }
   if (!Object.keys(after).length)
     throw new Error("资料没有变化，可以返回计划继续查看。");
+  if (Object.keys(team.members).length <= 3) {
+    for (const proposal of db.proposals.filter((p) => p.teamId === id && p.status === "pending")) proposal.status = "stale";
+    applyPlan(db, team, after);
+    return "updated";
+  }
   if (
     db.proposals.some(
       (p) =>
@@ -188,10 +208,6 @@ export function editTeam(
     return "proposed";
   if (db.proposals.some((p) => p.teamId === id && p.status === "pending"))
     throw new DomainError("CONFLICT", "待当前提议完成后，再提议更正小队信息。");
-  if (Object.keys(team.members).length <= 3) {
-    applyPlan(db, team, after);
-    return "updated";
-  }
   const total = Object.keys(team.members).length;
   db.proposals.unshift({
     id: crypto.randomUUID(),
@@ -249,7 +265,7 @@ export function register(db: Database, id: string, meeting: Meeting) {
   if (meeting === "destination" && (!a.destination || !a.allowDestination))
     throw new Error("这场活动只在出发点集合。");
   if (
-    !a.registrations[user] &&
+    !a.registrations[user] && a.capacity !== 0 &&
     Object.keys(a.registrations).length >= a.capacity
   )
     throw new DomainError("CONFLICT", "最后一个名额已被报走，请看看其他邀约。");
@@ -437,6 +453,7 @@ export function publish(db: Database, d: Draft) {
     const plan = {
       title: d.title.trim(),
       description: d.description.trim(),
+      cover: d.cover,
       place: d.place.trim(),
       placeLocation: d.placeLocation,
       time: d.time,
@@ -461,7 +478,7 @@ export function publish(db: Database, d: Draft) {
       (!d.recognition.trim() && !d.contactByPhone)
     )
       throw new Error("请补齐名称、内容、集合点和辨认方式。");
-    if (!Number.isInteger(+d.capacity) || +d.capacity < 1 || +d.capacity > 99)
+    if (!d.capacity.trim() || !Number.isInteger(+d.capacity) || +d.capacity < 0 || +d.capacity > 99)
       throw new Error("名额请填写1至99之间的整数。");
     if (!d.cost.trim() || !d.effort.trim())
       throw new Error("请填写费用和体力说明。");
@@ -477,6 +494,7 @@ export function publish(db: Database, d: Draft) {
       id,
       title: d.title.trim(),
       description: d.description.trim(),
+      cover: d.cover,
       date: d.date,
       time: d.time,
       place: d.place.trim(),
@@ -519,4 +537,10 @@ export function records(db: Database) {
         a.id.localeCompare(b.id)
       );
     });
+}
+
+export function updateActivityCover(db: Database, id: string, cover: string) {
+  const activity = requireHost(db, id);
+  activity.cover = cover;
+  activity.version++;
 }

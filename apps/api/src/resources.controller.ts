@@ -198,6 +198,11 @@ export class ResourcesController {
     res.setHeader("Location", `/api/v1/teams/${id}`);
     return { data: { id } };
   }
+  @Put("activities/:id/cover") async cover(
+    @Req() req: Request, @Param("id") id: string, @Body() raw: unknown,
+  ) {
+    return this.command(req, "updateActivityCover", [input.resourceId.parse(id), (raw as {cover?: unknown})?.cover]);
+  }
   @Post("activities") async createActivity(
     @Req() req: Request,
     @Body() raw: unknown,

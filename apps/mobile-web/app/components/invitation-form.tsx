@@ -1,3 +1,4 @@
+import { CoverPicker } from "./cover-picker";
 import { FormFooter } from "./form-footer";
 import { VenuePicker } from "./venue-picker";
 import { QuickChoice } from "./quick-choice";
@@ -19,7 +20,7 @@ import { cycleLabel, dateLabel, localDate, nextDates } from "../data/calendar";
 import {
   changeValue,
   editTeam,
-  eligible,
+  canEditTeam,
   fieldNames,
   publish,
   teamPlan,
@@ -46,6 +47,7 @@ function newDraft(kind: Draft["kind"], now: string, team?: Team): FormDraft {
     kind,
     title: team?.title || "",
     description: team?.description || "",
+    cover: team?.cover || "",
     place: team?.place || "",
     placeLocation: team?.placeLocation,
     time: team?.time || "09:00",
@@ -86,6 +88,7 @@ export default function InvitationForm({
   cloudReadyRef.current = cloudReady;
   const latest = useRef(draft),
     completed = useRef(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [error, setError] = useState("");
   const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [returnToPreview, setReturnToPreview] = useState(false);
@@ -171,10 +174,8 @@ export default function InvitationForm({
     content: kind === "team" ? "给小队起个名字" : "说说这次活动",
     meeting: "在哪里，怎样见面",
     cycle: "选好以后见面的日子",
-    "cycle-days": "每月哪几天一起见面",
     time: "什么时候出发",
     destination: "到哪里去，怎样会合",
-    "destination-meeting": "可以在目的地会合吗",
     participation: "把参加的准备说清楚",
     preview: team ? "核对原安排与新安排" : "确认一下，就可以发布了",
   };
@@ -244,6 +245,7 @@ export default function InvitationForm({
               {
                 title: draft.title.trim(),
                 description: draft.description.trim(),
+                cover: draft.cover,
                 place: draft.place.trim(),
                 placeLocation: draft.placeLocation,
                 time: draft.time,
@@ -330,6 +332,7 @@ export default function InvitationForm({
   const plan: TeamPlan = {
     title: draft.title,
     description: draft.description,
+    cover: draft.cover,
     place: draft.place,
     placeLocation: draft.placeLocation,
     time: draft.time,
@@ -359,7 +362,7 @@ export default function InvitationForm({
       options={values.map((value) => ({
         value,
         label: numeric
-          ? `${value}${name === "capacity" ? "人" : "小时"}`
+          ? name === "capacity" && value === "0" ? "不限制" : `${value}${name === "capacity" ? "人" : "小时"}`
           : value,
       }))}
       onChange={(value) => update({ [name]: value })}
@@ -400,10 +403,10 @@ export default function InvitationForm({
     draft.cycle.kind === "daily" || draft.cycle.days.length
       ? nextDates(draft.cycle, draft.time, db.now, 1)[0]
       : undefined;
-  const pendingTeamProposal = team && db.proposals.some((p) => p.teamId === team.id && p.status === "pending");
+  const pendingTeamProposal = team && (team.memberCount ?? Object.keys(team.members).length) > 3 && db.proposals.some((p) => p.teamId === team.id && p.status === "pending");
   if (
     team &&
-    (!db.identity || !eligible(team, db.identity, db.now) || team.hidden || pendingTeamProposal)
+    (!db.identity || !canEditTeam(team, db.identity, db.now) || team.hidden || pendingTeamProposal)
   )
     return (
       <div className="content-pad">
@@ -419,7 +422,7 @@ export default function InvitationForm({
                   : "加入满7天后可以修改"
           }
         >
-          <p>已保留您的填写。请回小队详情查看何时可以修改。</p>
+          <p>填写内容已保留，请返回小队详情。</p>
         </Empty>
       </div>
     );
@@ -438,7 +441,7 @@ export default function InvitationForm({
         <div className="content-pad">
           <h1 className="form-title">小队资料已更新，请重新核对</h1>
           <p className="form-intro">
-            其他成员刚修改了安排，您的草稿还在。勾选想保留的填写，其余使用最新安排。下一步可再次核对。
+            安排已更新。勾选要保留的填写，其余使用最新安排。
           </p>
           {changed.map((k) => (
             <section className="conflict-field" key={k}>
@@ -547,17 +550,15 @@ export default function InvitationForm({
               <>
                 <p className="form-intro">
                   {team
-                    ? "修改前先核对安排。小队超过3人时，会请其他成员表态，原计划在提议通过前继续有效。"
+                    ? "不超过3人时直接保存；超过3人时请成员表态，通过后生效。"
                     : kind === "team"
-                      ? "给小队起个名字，约好地点和见面的日子，大家以后按计划相聚。"
-                      : "约好这次见面的时间和地点，告诉大家怎样找到您。"}
+                      ? "起个名字，约好见面的时间和地点。"
+                      : "约好时间、地点和见面方式。"}
                 </p>
-                <p className="notice">
-                  填写内容会暂存在这台设备。核对时也可以选择“先存草稿，不发布”，下次登录后继续。
-                </p>
+
                 {!team && !db.identity ? (
                   <p className="notice">
-                    发布需要先登录。点「开始填写」后，会先请您登录或创建账号。
+                    登录后即可填写。
                   </p>
                 ) : null}
               </>
@@ -580,6 +581,7 @@ export default function InvitationForm({
                     />
                   )}
                 </Field>
+                <CoverPicker value={draft.cover} onChange={(cover) => update({ cover })} onBusyChange={setUploadingCover} disabled={action.blocked} />
               </>
             ) : null}
             {current === "time" ? (
@@ -613,7 +615,6 @@ export default function InvitationForm({
                       "怎样认出您",
                       ["在入口处等候", "在服务台旁等候", "手持活动名称牌"],
                       false,
-                      !!draft.contactByPhone,
                     )}
                     <label className="choice">
                       <input
@@ -625,15 +626,10 @@ export default function InvitationForm({
                         }
                       />
                       <span>
-                        与您电话联系
+                        允许报名者看到您的电话
                         <small>报名者可在活动开始前1小时查看您的电话。</small>
                       </span>
                     </label>
-                    {draft.contactByPhone && !db.profile?.phone && (
-                      <p className="notice">
-                        发布前，请先在“我的 → 个人资料”中绑定手机号。
-                      </p>
-                    )}
                     <label className="choice">
                       <input
                         type="checkbox"
@@ -647,16 +643,9 @@ export default function InvitationForm({
                 )}
               </>
             ) : null}
-            {current === "cycle" || current === "cycle-days" ? (
+            {current === "cycle" ? (
               <>
                 <CycleFields
-                  stage={
-                    current === "cycle-days"
-                      ? "days"
-                      : draft.cycle.kind === "monthly"
-                        ? "schedule"
-                        : "all"
-                  }
                   error={fieldErrors.cycle}
                   value={draft.cycle}
                   change={(cycle) => update({ cycle })}
@@ -680,10 +669,6 @@ export default function InvitationForm({
                   }
                 />
                 {field("arrival", "预计到达时间", "time")}
-              </>
-            ) : null}
-            {current === "destination-meeting" ? (
-              <>
                 <label className="choice">
                   <input
                     type="checkbox"
@@ -706,7 +691,7 @@ export default function InvitationForm({
             ) : null}
             {current === "participation" ? (
               <>
-                {quick("capacity", "可报名人数", ["4", "8", "12", "20"], true)}
+                {quick("capacity", "可报名人数", ["4", "8", "12", "0"], true)}
                 {quick("effort", "行走或体力说明", [
                   "主要坐着活动",
                   "轻松慢走",
@@ -731,6 +716,7 @@ export default function InvitationForm({
                     draft.description || "未填写介绍",
                     "content",
                   )}
+                  {draft.cover && review("封面照片", <img className="cover-preview" src={draft.cover} alt="待发布的封面" />, "content")}
                   {kind === "activity" &&
                     review(
                       "日期与时间",
@@ -761,7 +747,7 @@ export default function InvitationForm({
                         review(
                           "每月日期",
                           cycleLabel(draft.cycle),
-                          "cycle-days",
+                          "cycle",
                         )}
                       <p>
                         <small>接下来的日期</small>
@@ -782,7 +768,7 @@ export default function InvitationForm({
                           {draft.contactByPhone && (
                             <>
                               <br />
-                              与您电话联系
+                              允许报名者看到您的电话
                             </>
                           )}
                         </>,
@@ -804,14 +790,14 @@ export default function InvitationForm({
                             draft.allowDestination
                               ? draft.destinationRecognition
                               : "请从出发点一起出发",
-                            "destination-meeting",
+                            "destination",
                           )}
                         </>
                       )}
                       {review(
                         "参加准备",
                         <>
-                          {draft.capacity}个名额 · {draft.cost}
+                          {draft.capacity === "0" ? "人数不限" : `${draft.capacity}个名额`} · {draft.cost}
                           <br />
                           {draft.effort}
                         </>,
@@ -830,13 +816,12 @@ export default function InvitationForm({
                     </p>
                   )}
                 </div>
-                <p className="notice">
-                  {team
-                    ? "请核对改动。需要表态时，会显示在成员的「我的小队」。"
-                    : "确认后，邻居就能在活动列表中看到这份邀约。"}
-                </p>
+
               </>
             ) : null}
+            {current === "preview" && (
+              <button type="button" className="btn secondary preview-back" disabled={action.blocked || !cloudReady || uploadingCover} onClick={() => { setError(""); setReturnToPreview(false); update({ step: step - 1 }); }}>上一页</button>
+            )}
             <Notice error>{error}</Notice>
             {action.feedback}
             <FormFooter>
@@ -844,7 +829,7 @@ export default function InvitationForm({
                 <button
                   type="button"
                   className="btn secondary"
-                  disabled={action.blocked || !cloudReady}
+                  disabled={action.blocked || !cloudReady || uploadingCover}
                   onClick={saveAndExit}
                 >
                   先存草稿，不发布
@@ -854,7 +839,7 @@ export default function InvitationForm({
                 <button
                   type="button"
                   className="btn secondary"
-                  disabled={action.working || !cloudReady}
+                  disabled={action.working || !cloudReady || uploadingCover}
                   onClick={() => {
                     setError("");
                     startTransition(() => {
@@ -870,7 +855,7 @@ export default function InvitationForm({
                 type="submit"
                 form={formId}
                 className="btn"
-                disabled={action.blocked || !cloudReady}
+                disabled={action.blocked || !cloudReady || uploadingCover}
               >
                 {action.working
                   ? "正在保存…"

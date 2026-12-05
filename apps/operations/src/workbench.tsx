@@ -283,7 +283,7 @@ export default function Workbench({
     {
       title: "报名 / 名额",
       render: (_, a) =>
-        `${Object.keys(a.registrations).length} / ${a.capacity}`,
+        `${Object.keys(a.registrations).length} / ${a.capacity === 0 ? "不限" : a.capacity}`,
     },
     {
       title: "状态",
@@ -333,7 +333,7 @@ export default function Workbench({
       ),
     },
     {
-      title: "赞同 / 不赞同 / 不清楚",
+      title: "赞成 / 反对 / 弃权",
       render: (_, p) =>
         ["yes", "no", "unsure"]
           .map((v) => Object.values(p.votes).filter((x) => x === v).length)
@@ -974,7 +974,7 @@ export default function Workbench({
               }))}
             />
             <p>
-              提议时共{detail.value.total}位成员，赞同或不赞同先达到
+              提议时共{detail.value.total}位成员，赞成或反对先达到
               {detail.value.threshold}票的一方决定结果。
             </p>
           </>

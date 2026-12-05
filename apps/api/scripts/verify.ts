@@ -228,23 +228,6 @@ async function main() {
       cycle: t.cycle,
     });
     let t = await team(cookies[0], tid);
-    ok(
-      "new member cannot edit before seven days",
-      (
-        await call(
-          "/commands",
-          {
-            action: "editTeam",
-            args: [tid, { ...plan(t), time: "08:00" }, t.version],
-          },
-          cookies[0],
-        )
-      ).status === 403,
-    );
-    await client.membership.update({
-      where: { teamId_userId: { teamId: tid, userId: users[0] } },
-      data: { joinedAt: new Date(Date.now() - 8 * 86400000) },
-    });
     await command(cookies[0], "editTeam", [
       tid,
       { ...plan(t), time: "08:00" },
@@ -262,6 +245,18 @@ async function main() {
           joinedAt: new Date(Date.now() - 8 * 86400000),
         },
       });
+    t = await team(cookies[0], tid);
+    ok(
+      "new member in a four-person team cannot edit before seven days",
+      (await call("/commands", {
+        action: "editTeam",
+        args: [tid, { ...plan(t), title: "尚未满七天" }, t.version],
+      }, cookies[0])).status === 403,
+    );
+    await client.membership.update({
+      where: { teamId_userId: { teamId: tid, userId: users[0] } },
+      data: { joinedAt: new Date(Date.now() - 8 * 86400000) },
+    });
     t = await team(cookies[0], tid);
     await command(cookies[0], "editTeam", [
       tid,

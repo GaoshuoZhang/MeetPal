@@ -92,7 +92,7 @@ try {
   );
   check(
     "proposal shows unvoted choices or collapses an existing vote",
-    (await page.getByRole("button", { name: "不清楚", exact: true }).count()) > 0 ||
+    (await page.getByRole("button", { name: /^弃权 \d+ 票$/ }).count()) > 0 ||
       (await page.locator('.proposal-toggle[aria-expanded="false"]').count()) > 0,
   );
   await shot("connected-my-teams");
@@ -114,7 +114,6 @@ try {
   await page.getByRole("button", { name: "下一步", exact: true }).click();
   await page.getByLabel("多久见一次").selectOption("monthly");
   await page.getByLabel("按哪种日历").selectOption("lunar");
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
   await page.getByRole("button", { name: "初八", exact: true }).click();
   await page.getByRole("button", { name: "廿二", exact: true }).click();
   await shot("connected-team-lunar");
@@ -154,17 +153,12 @@ try {
   await page.getByRole("button", { name: "下一步", exact: true }).click();
   await pickVenue("目的地", "海湾观景台");
   check(
-    "destination step contains two inputs",
-    (await page.locator("form input, form .venue-trigger").count()) === 2,
+    "destination and meeting controls share one step",
+    await page.getByLabel("预计到达时间").isVisible() &&
+      await page.getByRole("checkbox", { name: "也可以自行前往目的地会合" }).isVisible(),
   );
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await page.getByRole("heading", { name: "可以在目的地会合吗" }).waitFor();
-  check(
-    "meeting instructions are a separate step",
-    (await page
-      .getByRole("heading", { name: "可以在目的地会合吗" })
-      .count()) === 1,
-  );
+  await page.getByRole("checkbox", { name: "也可以自行前往目的地会合" }).check();
+  await page.getByRole("button", { name: "在入口处会合", exact: true }).click();
   await shot("connected-destination-meeting");
   for (const width of [320, 393, 768]) {
     await page.setViewportSize({ width, height: 852 });

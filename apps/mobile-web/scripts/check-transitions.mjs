@@ -56,9 +56,9 @@ try {
       "start-activity",
     ],
     [
-      `/teams/${ids.team.fishing}`,
-      `a[href='/teams/${ids.team.fishing}/edit']`,
-      `/teams/${ids.team.fishing}/edit`,
+      `/teams/${ids.team.monthly}`,
+      `a[href='/teams/${ids.team.monthly}/edit']`,
+      `/teams/${ids.team.monthly}/edit`,
       "team-edit",
     ],
     ["/", ".tabbar a[href='/me']", "/me", "tab-me"],

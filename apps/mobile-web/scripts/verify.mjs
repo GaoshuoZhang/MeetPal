@@ -15,3 +15,9 @@ await import("./check-resident-admin.mjs");
 await import("./check-feed-updates.mjs");
 await import("./check-discovery-sorting.mjs");
 await import("./check-team-proposals.mjs");
+
+await import("./check-covers-cycle.mjs");
+
+await import("./check-publishing-polish.mjs");
+await import("./check-detail-polish.mjs");
+await import("./check-entry-pages.mjs");

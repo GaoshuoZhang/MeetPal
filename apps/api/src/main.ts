@@ -1,3 +1,5 @@
+import { CoversController } from "./covers.controller";
+import type { NestExpressApplication } from "@nestjs/platform-express";
 import { GeoController } from "./geo.controller";
 import { DraftsController } from "./drafts.controller";
 import "reflect-metadata";
@@ -174,6 +176,7 @@ class ApiController {
 @Module({
   controllers: [
     GeoController,
+    CoversController,
     DraftsController,
     ApiController,
     ResourcesController,
@@ -184,7 +187,8 @@ class ApiController {
 })
 class AppModule {}
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  app.useBodyParser("json", { limit: "3mb" });
   app.setGlobalPrefix("api/v1");
   if (process.env.TRUST_PROXY === "loopback")
     app.getHttpAdapter().getInstance().set("trust proxy", "loopback");

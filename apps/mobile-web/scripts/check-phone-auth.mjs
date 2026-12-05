@@ -29,7 +29,7 @@ try {
     await c.request.get(base + "/api/v1/me/profile")
   ).json();
   try {
-    await p.getByRole("link", { name: "编辑个人资料", exact: true }).click();
+    await p.getByRole("link", { name: /编辑个人资料$/ }).click();
     await p.getByLabel("昵称", { exact: true }).fill("短信资料验证");
     await p.locator('input[name="avatar"][value="leaf"]').check();
     await p.getByRole("button", { name: "保存资料", exact: true }).click();
