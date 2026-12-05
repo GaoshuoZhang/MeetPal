@@ -24,7 +24,7 @@ export function todayLabels(now: string) {
     lunar: `${parts.find((p) => p.type === "month")?.value || ""}${lunarDay(Number(parts.find((p) => p.type === "day")?.value))}`,
     weekday: new Intl.DateTimeFormat("zh-CN", {
       timeZone: "Asia/Shanghai",
-      weekday: "long",
+      weekday: "short",
     }).format(new Date(now)),
   };
 }
@@ -32,5 +32,5 @@ export function daysUntil(date: string, now: string) {
   const days = Math.round(
     (Date.parse(date) - Date.parse(localDate(now))) / 86400000,
   );
-  return days === 0 ? "今天" : days > 0 ? `${days}天后` : `${-days}天前`;
+  return days === 0 ? "今天" : days === 1 ? "明天" : days === 2 ? "后天" : days > 0 ? `${days}天后` : `${-days}天前`;
 }

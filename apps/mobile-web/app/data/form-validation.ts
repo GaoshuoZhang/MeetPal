@@ -1,6 +1,6 @@
 import type { Draft } from "./types";
 import { validDate, timestamp, localDate } from "./calendar";
-import { validTime } from "@meetpal/domain";
+import { validTime, validInvitationTitle } from "@meetpal/domain";
 
 export type FieldErrors = Partial<Record<keyof Draft, string>>;
 export const fieldSteps: Partial<Record<keyof Draft, string>> = {
@@ -12,7 +12,7 @@ export const fieldSteps: Partial<Record<keyof Draft, string>> = {
   duration: "time",
   place: "meeting",
   placeLocation: "meeting",
-  contactByPhone: "meeting",
+  contactByPhone: "preview",
   recognition: "meeting",
   cycle: "cycle",
   destination: "destination",
@@ -28,8 +28,8 @@ export function draftSteps(draft: Draft) {
     ? [
         "intro",
         "content",
-        "meeting",
         "cycle",
+        "meeting",
         "preview",
       ]
     : [
@@ -55,6 +55,7 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
     else if (value.length > max) errors[name] = `${label}最多${max}字。`;
   }
   text("title", draft.kind === "team" ? "小队名" : "活动名", 60);
+  if (!errors.title && !validInvitationTitle(draft.title)) errors.title = "名称至少2个汉字";
   text("description", "简短介绍", 500, draft.kind === "activity");
   text("place", "集合地点", 120);
   if (!draft.placeLocation || draft.placeLocation.name !== draft.place) errors.place = "请搜索并选择地点。";
@@ -90,9 +91,9 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
         Number(draft.duration) > 999)
     )
       errors.duration = "预计时长需大于0且不超过999小时，也可以留空。";
-    text("recognition", "辨认方式", 120, !draft.contactByPhone);
+    text("recognition", "碰头点", 120, !draft.contactByPhone);
     text("cost", "费用说明", 120);
-    text("effort", "体力说明", 120);
+    text("effort", "体力消耗", 120);
     if (
       !draft.capacity.trim() ||
       !Number.isInteger(Number(draft.capacity)) ||
@@ -107,7 +108,7 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
         errors.arrival = "预计到达时间不能早于出发时间。";
       text(
         "destinationRecognition",
-        "目的地会合方式",
+        "碰头点",
         120,
         draft.allowDestination,
       );
@@ -116,7 +117,7 @@ export function validateDraft(draft: Draft, now: string): FieldErrors {
   return errors;
 }
 export function stepForField(draft: Draft, name: keyof Draft) {
-  if (draft.kind === "team" && name === "time") return "meeting";
+  if (draft.kind === "team" && name === "time") return "cycle";
   return fieldSteps[name];
 }
 export function errorsForStep(draft: Draft, step: string, now: string) {

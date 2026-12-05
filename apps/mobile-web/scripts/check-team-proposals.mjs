@@ -14,10 +14,10 @@ page.setDefaultTimeout(10000);
 const check = (name, value) => { assert(value, name); console.log("PASS", name); };
 const go = async (path) => { await page.goto(base + path); await page.locator(".app").waitFor(); };
 try {
-  const config = await (await context.request.get(base + "/api/v1/settings/public")).json();
+  const config = await (await context.request.get(base + "/api/v1/auth/demo-accounts")).json();
   await go("/me");
   await page.getByRole("button", { name: "登录/注册", exact: true }).click();
-  await page.getByRole("button", { name: `${config.demoAccounts[0].name} · 演示`, exact: true }).click();
+  await page.getByRole("button", { name: `${config[0].name} · 演示`, exact: true }).click();
   await page.locator("dialog").waitFor({ state: "detached" });
   const snapshot = await (await context.request.post(base + "/api/v1/snapshot", { data: { city: "海口市" }, headers: { "X-Meetpal-Request": "1" } })).json();
   const team = snapshot.teams.find((t) => t.members[snapshot.identity]);

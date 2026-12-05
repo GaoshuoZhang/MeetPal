@@ -1,11 +1,14 @@
-import { useState } from "react";
+import { DetailCover } from "../components/detail-cover";
+import { InvitationDate } from "../components/invitation-date";
+import { FormFooter } from "../components/form-footer";
+import { startTransition, addTransitionType, useState } from "react";
 import { useParams, useNavigate } from "react-router";
 import { useApp } from "../data/store";
 import { cycleLabel, dateLabel, localDate, nextDates } from "../data/calendar";
 import { canEditTeam, joinTeam } from "../data/domain";
 import { distanceLabel } from "../data/discovery";
-import { Art, Empty, Modal, useAction } from "../components/ui";
-import { AppLink, PageTransition } from "../components/transitions";
+import { Empty, Modal, useAction } from "../components/ui";
+import { AppLink, PageTransition, InvitationTitle, InvitationText, InvitationPanel, InvitationPanelContent } from "../components/transitions";
 
 export default function TeamDetail() {
   const navigate = useNavigate();
@@ -31,38 +34,43 @@ export default function TeamDetail() {
       <div className="invitation-detail team-detail">
         <div className="detail-body">
           <p className="detail-tag">
-            公开小队 · {team.memberCount ?? Object.keys(team.members).length}
+            <InvitationText resource={`/teams/${team.id}`} part="kind"><span>公开小队</span></InvitationText> · {team.memberCount ?? Object.keys(team.members).length}
             位成员{member ? " · 已加入" : ""}
           </p>
-          <h1 className="detail-title">{team.title}</h1>
+          <InvitationTitle resource={`/teams/${team.id}`}><h1 className="detail-title">{team.title}</h1></InvitationTitle>
+          {team.description && <p className="detail-desc detail-intro">{team.description}</p>}
           {team.hidden && (
             <p className="notice">
               小队已暂停展示，暂不能更正。原计划保留。
             </p>
           )}
-          <div className="meet-info">
+          <InvitationPanelContent resource={`/teams/${team.id}`}><div className="meet-info">
+            <InvitationPanel resource={`/teams/${team.id}`} />
+            <div className="meeting-top"><div>
             <p className="meet-date">
               下次：{date === localDate(db.now) ? "今日 " : ""}
-              {dateLabel(date)}
+              <InvitationDate resource={`/teams/${team.id}`} date={date} />
             </p>
-            <p className="meet-time">{team.time}</p>
-            <p className="meet-place">{team.place}</p>
+            <InvitationText resource={`/teams/${team.id}`} part="time"><p className="meet-time">{team.time}</p></InvitationText>
+            </div><DetailCover resource={`/teams/${team.id}`} cover={team.cover} art={team.art} title={team.title} /></div>
+            <div className="meet-location">
+            <p className="meet-place"><InvitationText resource={`/teams/${team.id}`} part="place"><span className="invitation-place-name">{team.place}</span></InvitationText></p>
             {team.placeLocation?.address && team.placeLocation.address !== team.place && <p className="meet-address">{team.placeLocation.address}</p>}
             <p className="muted">
-              {cycleLabel(team.cycle)}
+              <InvitationText resource={`/teams/${team.id}`} part="cycle"><span className="invitation-inline">{cycleLabel(team.cycle)}</span></InvitationText>
               {db.location !== "ip" && db.location !== "none"
                 ? ` · 距集合点${distanceLabel(team.distance)}`
                 : ""}
             </p>
-          </div>
+            </div>
+          </div></InvitationPanelContent>
           {!leave && action.feedback}
           {!member ? (
-            <div className="actions">
-              <button className="btn" disabled={action.blocked || team.hidden}
+            <FormFooter>
+              <button className="btn participation-button" aria-busy={action.working} disabled={action.blocked || team.hidden}
                 onClick={() => action.run((s) => joinTeam(s, team.id, true), "已加入，可在“我的小队”查看。")}
-              >加入小队，保存计划</button>
-              <p className="muted">加入后按计划见面，不用每次报名。</p>
-            </div>
+              >{action.working ? "正在加入…" : "加入小队，保存计划"}</button>
+            </FormFooter>
           ) : canEdit ? (
             <div className="actions">
               {!team.hidden && !pendingProposal ? (
@@ -77,9 +85,8 @@ export default function TeamDetail() {
               ) : null}
             </div>
           ) : null}
-          <Art cover={team.cover} art={team.art} id={team.id} detail />
-          {team.description && <section className="detail-section"><h2 className="section-heading">小队介绍</h2><p className="detail-desc">{team.description}</p></section>}
-          <h2 className="section-heading">后续安排</h2>
+          <section className="team-schedule" aria-labelledby="team-schedule-title">
+          <h2 className="section-heading" id="team-schedule-title">后续安排</h2>
           <ul className="dates">
             {dates.slice(1).map((d) => (
               <li key={d}>
@@ -88,6 +95,7 @@ export default function TeamDetail() {
               </li>
             ))}
           </ul>
+          </section>
           {member && (
             <div className="team-leave-action">
               <button className="btn secondary" disabled={action.blocked}
@@ -116,7 +124,7 @@ export default function TeamDetail() {
                   action.run(
                     (s) => joinTeam(s, team.id, false),
                     "已离开小队。",
-                    () => { setLeave(false); void navigate("/me/teams", { replace: true }); },
+                    () => { setLeave(false); startTransition(() => { addTransitionType("nav-back"); void navigate("/me/teams", { replace: true }); }); },
                   )
                 }
               >

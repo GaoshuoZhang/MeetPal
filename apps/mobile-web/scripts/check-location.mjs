@@ -52,12 +52,13 @@ try {
         }, mode);
       }
       const page = await context.newPage();
-      const errors = [],
-        snapshots = [];
+      const errors = [];
       page.on("pageerror", (error) => errors.push(error.message));
-      page.on("response", async (response) => {
-        if (response.url().endsWith("/snapshot") && response.ok())
-          snapshots.push(await response.json());
+      const expectedMode = mode === "gps" ? "precise" : mode === "all-failed" ? "none" : "ip";
+      const settledSnapshot = page.waitForResponse(async response => {
+        if (!response.url().endsWith("/snapshot") || !response.ok()) return false;
+        const data = await response.json().catch(() => null);
+        return data?.geo.mode === expectedMode && (mode === "all-failed" || data?.geo.city === "海口市");
       });
       await page.goto(base + (mode === "detail-entry" ? "/me" : "/"));
       if (mode === "detail-entry")
@@ -73,7 +74,7 @@ try {
         mode === "all-failed",
         { timeout: 18000 },
       );
-      const latest = snapshots.at(-1);
+      const latest = await (await settledSnapshot).json();
       assert.equal(
         latest.geo.mode,
         mode === "gps" ? "precise" : mode === "all-failed" ? "none" : "ip",
@@ -86,7 +87,7 @@ try {
         await page.waitForFunction(
           (count) =>
             document.querySelectorAll(".date-invitation").length === count,
-          Math.min(latest.discoveryIds.length, 20),
+          Math.min(latest.discoveryIds.length, 10),
         );
       }
       if (mode === "gps") {

@@ -20,6 +20,7 @@ const context = await browser.newContext({
   viewport: { width: 393, height: 852 },
   geolocation: { latitude: 20.0348, longitude: 110.3064 },
   permissions: ["geolocation"],
+  reducedMotion:"reduce",
 });
 const page = await context.newPage();
 await mockLocationServices(context);
@@ -48,28 +49,34 @@ const go = async (route) => {
   await page.goto(base + route, { waitUntil: "networkidle" });
   await page.locator(".app").waitFor();
 };
+const next = async () => {
+  const previous = await page.locator(".form-step").innerText();
+  await page.getByRole("button", { name: /^下一步(?: · .+)?$/, exact: true }).click();
+  await page.waitForFunction(text => document.querySelector(".form-step")?.textContent !== text, previous);
+};
 const shot = async (name) =>
   page.screenshot({ path: `artifacts/${name}.png`, fullPage: true });
 async function pickVenue(label, name) {
-  await page.getByRole("button", { name: label, exact: true }).click();
-  const modal = page.getByRole("dialog");
-  await modal.getByLabel("地点名称", { exact: true }).fill(name);
-  await modal.getByRole("button", { name: "搜索", exact: true }).click();
-  await modal.locator(".venue-results button").first().click();
+  await page.evaluate(async()=>{await Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+  await page.getByRole("combobox", { name: label, exact: true }).fill(name);
+  await page.getByRole("button", { name: `搜索${label}`, exact: true }).click();
+  await page.getByRole("option").first().click();
 }
 async function customChoice(label, value) {
-  await page
-    .locator("fieldset")
-    .filter({ has: page.locator("legend", { hasText: label }) })
-    .getByRole("button", { name: "另行说明", exact: true })
-    .click();
-  await page.getByLabel(`${label}（另行说明）`, { exact: true }).fill(value);
+ const group=page.locator('fieldset').filter({has:page.locator('legend',{hasText:label})});
+ await group.getByRole('button',{name:'文字说明',exact:true}).click();
+ await group.getByRole('textbox').fill(value);
 }
+// This layout smoke test keeps draft writes in a per-context fixture.
+const drafts=new Map();
+await context.route('**/api/v1/me/drafts/**',route=>{
+ const key=new URL(route.request().url()).pathname;
+ if(route.request().method()==='PUT')drafts.set(key,route.request().postDataJSON().data);
+ return route.fulfill({json:{data:drafts.get(key)||null,updatedAt:null}});
+});
 try {
   await go("/");
-  await page
-    .getByRole("link", { name: "查看榕树下象棋小队", exact: true })
-    .waitFor();
+  await page.locator(".date-invitation").first().waitFor();
   check(
     "real location lists seeded plans",
     (await page.locator(".date-invitation").count()) >= 4,
@@ -81,20 +88,22 @@ try {
   await shot("connected-home");
   await go("/me");
   await page.getByRole("button", { name: "登录/注册" }).click();
-  await page.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }).click();
-  await page.getByRole("heading", { name: /^陈(叔|大伯)$/, exact: true }).waitFor();
+  await page.getByRole("button", { name: /· 演示$/, exact: true }).first().click();
+  await page.getByRole("button", { name: "退出登录", exact: true }).waitFor();
   check("resident demo login", (await page.locator("dialog").count()) === 0);
   await shot("connected-me");
+  const snapshot=await (await context.request.post(base+"/api/v1/snapshot",{data:{city:"海口市"},headers:{"X-Meetpal-Request":"1"}})).json();
+  const owned=snapshot.activities.find(a=>a.hostId===snapshot.identity);
+  const joined=snapshot.teams.filter(t=>t.members[snapshot.identity]);
+  assert(owned&&joined.length);
   await go("/me/teams");
+  await page.locator(".team-summary").first().waitFor();
   check(
     "joined team list has next plans",
-    (await page.locator(".team-summary").count()) >= 3,
+    (await page.locator(".team-summary").count()) === joined.length,
   );
-  check(
-    "proposal shows unvoted choices or collapses an existing vote",
-    (await page.getByRole("button", { name: /^弃权 \d+ 票$/ }).count()) > 0 ||
-      (await page.locator('.proposal-toggle[aria-expanded="false"]').count()) > 0,
-  );
+  check("proposal UI matches current memberships",
+   snapshot.proposals.some(p=>p.status==='pending') ? await page.locator('.proposal-toggle').count()>0 : await page.locator('.proposal-toggle').count()===0);
   await shot("connected-my-teams");
   await go("/me/records");
   check(
@@ -109,11 +118,9 @@ try {
   await page
     .getByLabel("简短介绍", { exact: false })
     .fill("浏览器检查草稿，不发布。");
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await pickVenue("集合地点", "邻里中心");
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await page.getByLabel("多久见一次").selectOption("monthly");
-  await page.getByLabel("按哪种日历").selectOption("lunar");
+  await next();
+  await page.getByRole("tab", { name: "每月", exact: true }).click();
+  await page.getByRole("tab", { name: "农历", exact: true }).click();
   await page.getByRole("button", { name: "初八", exact: true }).click();
   await page.getByRole("button", { name: "廿二", exact: true }).click();
   await shot("connected-team-lunar");
@@ -139,26 +146,26 @@ try {
   await page
     .getByLabel("简短介绍", { exact: false })
     .fill("检查多页填写，不发布。");
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await customChoice("预计时长（选填）", "1.5");
+  await next();
+  await page.getByLabel("自定预计时长",{exact:true}).fill("1.5");
   check(
     "time step has only three inputs",
     (await page.locator("form input").count()) === 3,
   );
   await shot("connected-activity-time");
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await next();
   await pickVenue("集合地点", "邻里中心");
-  await customChoice("怎样认出您", "戴蓝色帽子");
-  await page.getByText("这是一次出游，还要前往另一个目的地").click();
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await customChoice("碰头点", "戴蓝色帽子");
+  await page.getByText("集合后，一同前往目的地").click();
+  await next();
   await pickVenue("目的地", "海湾观景台");
   check(
     "destination and meeting controls share one step",
     await page.getByLabel("预计到达时间").isVisible() &&
-      await page.getByRole("checkbox", { name: "也可以自行前往目的地会合" }).isVisible(),
+      await page.getByRole("checkbox", { name: "允许报名者直接前往目的地再会合" }).isVisible(),
   );
-  await page.getByRole("checkbox", { name: "也可以自行前往目的地会合" }).check();
-  await page.getByRole("button", { name: "在入口处会合", exact: true }).click();
+  await page.getByRole("checkbox", { name: "允许报名者直接前往目的地再会合" }).check();
+  await page.getByRole("button", { name: "入口处", exact: true }).click();
   await shot("connected-destination-meeting");
   for (const width of [320, 393, 768]) {
     await page.setViewportSize({ width, height: 852 });
@@ -168,9 +175,9 @@ try {
       "/me/teams",
       "/me/records",
       "/start",
-      "/teams/96c90dce-dee5-4074-a49b-1372c776c004",
-      "/activities/806dd37f-bbfe-43ee-9599-d53a79fd1a3c",
-      "/manage/activities/a1fa893b-b9ab-4bf3-9ab3-ee5261668709",
+      `/teams/${joined[0].id}`,
+      `/activities/${owned.id}`,
+      `/manage/activities/${owned.id}`,
     ]) {
       await go(route);
       const result = await page.evaluate(() => ({
@@ -221,16 +228,17 @@ try {
     );
   }
   await page.getByRole("menuitem", { name: "小队管理", exact: true }).click();
+  await page.getByLabel("搜索当前列表").fill(joined[0].id);
   await page
-    .getByRole("button", { name: "榕树下象棋小队", exact: true })
+    .getByRole("button", { name: joined[0].title, exact: true })
     .click();
   await page.getByRole("heading", { name: "成员与编辑资格" }).waitFor();
   check(
     "admin detail exposes member eligibility",
-    (await page.getByText("已满一周", { exact: true }).count()) > 0,
+    (await page.getByText("可发起提议", { exact: true }).count()) > 0,
   );
   await shot("connected-admin-team");
-  await page.getByRole("button", { name: "关闭", exact: true }).last().click();
+  await page.getByRole("button", { name: /关闭|Close/, exact: true }).last().click();
   await page.getByRole("menuitem", { name: "系统配置", exact: true }).click();
   await page.getByLabel("Web 服务 Key", { exact: true }).waitFor();
   check(

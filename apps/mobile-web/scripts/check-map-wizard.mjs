@@ -47,141 +47,50 @@ try {
   await p
     .getByLabel("简短介绍", { exact: true })
     .fill("去公园散步，浏览器验证完成后清理。");
-  const next = () =>
-    p.getByRole("button", { name: "下一步", exact: true }).click();
+  const next = async () => {
+    const old = await p.locator('.form-step').innerText();
+    await p.getByRole('button', {name:/^下一步(?: · .+)?$/,exact:true}).click();
+    await p.waitForFunction(old => document.querySelector('.form-step')?.textContent !== old, old);
+  };
   await next();
-  await p.getByRole("button", { name: "2小时", exact: true }).click();
+  await p.getByLabel("自定预计时长", {exact:true}).fill("2");
   await next();
-  await next(); // Exercise opening a location picker after required-field validation.
-  assert.equal(
-    await p
-      .getByRole("button", { name: "集合地点", exact: true })
-      .getAttribute("aria-invalid"),
-    "true",
-  );
-  await p.getByRole("button", { name: "集合地点", exact: true }).click();
-  const modal = p.getByRole("dialog");
-  assert.equal(await modal.locator(".region-options").count(), 0);
-  for (const label of ["省", "市", "区/县"]) {
-    const select = modal.getByRole("combobox", { name: label, exact: true });
-    assert.equal(await select.locator('option[value=""]').textContent(), label);
-    assert.equal(
-      await select.locator('option[value="unlimited"]').textContent(),
-      "不限",
-    );
+  // The current picker is inline: validate, search without region controls, select,
+  // then verify that choosing a result does not reopen the software keyboard.
+  await p.getByRole('button',{name:/^下一步(?: · .+)?$/,exact:true}).click();
+  const input=p.getByRole('combobox',{name:'集合地点',exact:true});
+  assert.equal(await input.getAttribute('aria-invalid'),'true');
+  assert.equal(await p.getByRole('dialog').count(),0);
+  assert.equal(await p.locator('select').count(),0);
+  for(const large of [false,true])for(const width of [320,393]){
+    await p.setViewportSize({width,height:852});
+    await p.evaluate(v=>document.documentElement.classList.toggle('large-text',v),large);
+    const a=await input.boundingBox(),b=await p.getByRole('button',{name:'搜索集合地点',exact:true}).boundingBox();
+    assert(Math.abs(a.y-b.y)<1 && Math.abs(a.height-b.height)<1,'inline search controls align');
+    assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+    await p.screenshot({path:`artifacts/map-wizard/search-${width}-${large}.png`});
   }
-  await p.mouse.click(2, 2);
-  await modal.waitFor({ state: "detached" });
-  await p.getByRole("button", { name: "集合地点", exact: true }).click();
-  await modal.waitFor();
-  const trigger = p.getByRole("button", { name: "集合地点", exact: true });
-  for (const large of [false, true]) {
-    if (large) {
-      await modal
-        .getByRole("button", { name: "关闭弹窗", exact: true })
-        .click();
-      await p.locator(".settings-trigger").click();
-      await trigger.click();
-    }
-    assert(
-      await modal.locator("h2").evaluate((el) => el === document.activeElement),
-      "modal takes focus immediately",
-    );
-    const feedback = () =>
-      trigger.evaluate((el) => {
-        const s = getComputedStyle(el);
-        return {
-          background: s.backgroundColor,
-          filter: s.filter,
-          outline: s.outline,
-        };
-      });
-    const before = await feedback();
-    await modal.getByRole("heading").click();
-    assert.deepEqual(
-      await feedback(),
-      before,
-      "background trigger does not change after dialog interaction",
-    );
-    assert.equal(before.filter, "none");
-    for (const width of [320, 393]) {
-      await p.setViewportSize({ width, height: 852 });
-      const input = await modal
-        .getByRole("textbox", { name: "地点名称", exact: true })
-        .boundingBox();
-      const button = await modal
-        .getByRole("button", { name: "搜索", exact: true })
-        .boundingBox();
-      assert(
-        Math.abs(input.y - button.y) < 1 &&
-          Math.abs(input.height - button.height) < 1,
-        "search input/button align and have equal height",
-      );
-      await p.screenshot({
-        path: `artifacts/map-wizard/dropdowns-${width}-${large ? "large" : "normal"}.png`,
-      });
-    }
-  }
-  await modal.getByRole("button", { name: "关闭弹窗", exact: true }).click();
-  await p.locator(".settings-trigger").click();
-  await trigger.click();
-  for (const width of [320, 393]) {
-    await p.setViewportSize({ width, height: 852 });
-    const columns = await modal
-      .locator(".region-scope .region-select")
-      .evaluateAll((els) =>
-        els.map((el) => {
-          const r = el.getBoundingClientRect();
-          return { x: r.x, y: r.y, width: r.width };
-        }),
-      );
-    assert.equal(columns.length, 3);
-    assert(columns.every((r) => r.y === columns[0].y));
-    assert(columns[0].x < columns[1].x && columns[1].x < columns[2].x);
-    assert(
-      await p.evaluate(
-        () => document.documentElement.scrollWidth <= innerWidth,
-      ),
-    );
-    await p.screenshot({
-      path: `artifacts/map-wizard/region-columns-${width}.png`,
-    });
-  }
-  await modal
-    .getByRole("combobox", { name: "区/县", exact: true })
-    .selectOption({ label: "美兰区" });
-  assert.equal(
-    await modal
-      .getByRole("combobox", { name: "乡镇/街道（可选）", exact: true })
-      .inputValue(),
-    "",
-  );
-  await modal
-    .getByRole("combobox", { name: "区/县", exact: true })
-    .selectOption("");
-  await modal.getByLabel("地点名称", { exact: true }).fill("万绿园");
-  await modal.getByRole("button", { name: "搜索", exact: true }).click();
-  await modal
-    .locator(".venue-results button")
-    .first()
-    .waitFor({ timeout: 45000 });
-  await p.screenshot({ path: "artifacts/map-wizard/search-live.png" });
-  await modal.locator(".venue-results button").first().click();
-  await p.getByRole("button", { name: "在入口处等候", exact: true }).click();
-  await p.getByRole("checkbox", { name: /允许报名者看到您的电话/ }).check();
+  await p.evaluate(()=>document.documentElement.classList.remove('large-text'));
+  await input.fill('万绿园');
+  await p.getByRole('button',{name:'搜索集合地点',exact:true}).click();
+  await p.getByRole('option').first().waitFor({timeout:45000});
+  await p.screenshot({path:'artifacts/map-wizard/search-live.png'});
+  await p.getByRole('option').first().click();
+  assert.equal(await input.evaluate(el=>el===document.activeElement),false);
+  await p.getByRole('button',{name:'入口处',exact:true}).click();
   await next();
   assert.equal(
     await p.locator(".invitation-form input[type=text]").count(),
     0,
     "quick choices precede text inputs",
   );
-  await p.getByRole("button", { name: "轻松慢走", exact: true }).click();
+  await p.getByRole("button", { name: "轻度", exact: true }).click();
   await p.getByRole("button", { name: "免费", exact: true }).click();
   for (const width of [320, 393])
     for (const large of [false, true]) {
       await p.setViewportSize({ width, height: 852 });
       const toggle = p.locator(".settings-trigger");
-      if (((await toggle.getAttribute("aria-pressed")) === "true") !== large)
+      if ((await p.locator("html").evaluate(el=>el.classList.contains("large-text"))) !== large)
         await toggle.click();
       await p
         .locator("main")
@@ -209,14 +118,11 @@ try {
       });
     }
   await p.setViewportSize({ width: 393, height: 852 });
-  if (
-    (await p.locator(".settings-trigger").getAttribute("aria-pressed")) ===
-    "true"
-  )
+  if (await p.locator("html").evaluate(el=>el.classList.contains("large-text")))
     await p.locator(".settings-trigger").click();
   await next();
   assert.equal(await p.locator(".preview-edit-links").count(), 0);
-  await p.locator(".preview-row").filter({ hasText: "参加准备" }).click();
+  await p.locator(".preview-row").filter({ hasText: "费用说明" }).click();
   await p
     .getByRole("button", { name: "保存并继续核对", exact: true })
     .waitFor();
@@ -228,9 +134,9 @@ try {
   await p
     .locator("fieldset")
     .filter({ has: p.locator("legend", { hasText: "费用说明" }) })
-    .getByRole("button", { name: "另行说明", exact: true })
+    .getByRole("button", { name: "文字说明", exact: true })
     .click();
-  await p.getByLabel("费用说明（另行说明）", { exact: true }).fill("门票自理");
+  await p.locator('[name="cost"]').fill("门票自理");
   await p.screenshot({ path: "artifacts/map-wizard/correction.png" });
   await p.getByRole("button", { name: "保存并继续核对", exact: true }).click();
   await p.screenshot({ path: "artifacts/map-wizard/review.png" });
@@ -266,41 +172,23 @@ try {
       .data,
     null,
   );
-  // With no location permission/result, the three columns still support manual selection.
+  // No location permission is required for manually searching a team meeting point.
   await mockLocationServices(c);
-  await p.goto(base + "/start/team");
-  await p.getByRole("button", { name: "开始填写", exact: true }).click();
-  await p.getByLabel("小队名", { exact: true }).fill("手动选址检查");
-  await p.getByRole("button", { name: "下一步", exact: true }).click();
-  await p.getByRole("button", { name: "集合地点", exact: true }).click();
-  const manual = p.getByRole("dialog");
-  await manual.getByRole("combobox", { name: "省", exact: true }).waitFor();
-  assert(
-    await manual
-      .getByRole("combobox", { name: "市", exact: true })
-      .isDisabled(),
-  );
-  await p.screenshot({ path: "artifacts/map-wizard/region-empty.png" });
-  for (const [label, value] of [
-    ["省", "海南省"],
-    ["市", "海口市"],
-    ["区/县", "秀英区"],
-    ["乡镇/街道（可选）", "长流镇"],
-  ]) {
-    await manual
-      .getByRole("combobox", { name: label, exact: true })
-      .selectOption({ label: value });
-  }
-  await manual
-    .getByRole("combobox", { name: "省", exact: true })
-    .selectOption("");
-  assert.equal(await manual.locator(".region-town").count(), 0);
-  assert(
-    await manual
-      .getByRole("combobox", { name: "区/县", exact: true })
-      .isDisabled(),
-  );
-  await manual.getByRole("button", { name: "关闭弹窗", exact: true }).click();
+  await p.goto(base+'/start/team');
+  await p.getByRole('button',{name:'开始填写',exact:true}).click();
+  await p.getByLabel('小队名',{exact:true}).fill('手动选址检查');
+  await p.getByLabel('简短介绍',{exact:false}).fill('无定位权限仍可搜索集合点');
+  await next(); await next();
+  const manual=p.getByRole('combobox',{name:'集合地点',exact:true});
+  await manual.waitFor();
+  await p.evaluate(async()=>{await Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+  await manual.fill('万绿园');
+  assert.equal(await manual.inputValue(),'万绿园');
+  await p.getByRole('button',{name:'搜索集合地点',exact:true}).click();
+  await p.getByRole('option').first().waitFor({timeout:45000});
+  assert.equal(await p.getByRole('dialog').count(),0);
+  await p.getByRole('option').first().click();
+  assert.equal(await manual.evaluate(el=>el===document.activeElement),false);
   await mockLocationServices(c, { ipCity: "海外" });
   await p.goto(base);
   await p
@@ -329,7 +217,7 @@ try {
   await cityPanel.waitFor({ state: "detached" });
   assert.equal(errors.length, 0, errors.join("\n"));
   console.log(
-    "PASS live AMap scope switching/search, 320/393 normal+large fixed footer, quick choices, direct correction, cloud draft across browser contexts and publication cleanup",
+    "PASS live AMap inline search with and without location, 320/393 normal+large fixed footer, quick choices, direct correction, cloud draft across browser contexts and publication cleanup",
   );
 } catch (e) {
   if (p) {

@@ -20,7 +20,7 @@ export default function Create() {
   if (kind !== "team" && kind !== "activity")
     return (
       <div className="content-pad">
-        <Empty title="请选择要发起的邀约类型" />
+        <Empty title="想约大家做什么" />
       </div>
     );
   return <InvitationForm key={`${kind}:${scope.revision}`} kind={kind} />;

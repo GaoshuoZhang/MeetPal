@@ -131,17 +131,21 @@ export function publish(_db: Database, draft: Draft) {
     time: draft.time,
     date: draft.date,
     recognition: draft.recognition,
+    recognitionAudio: draft.recognitionAudio,
     contactByPhone: draft.contactByPhone,
     capacity: Number(draft.capacity),
     durationHours: draft.duration.trim() ? Number(draft.duration) : undefined,
     effort: draft.effort,
     cost: draft.cost,
+    costAudio: draft.costAudio,
+    accessibility: draft.accessibility,
     trip: draft.trip
       ? {
           destination: draft.destination,
           destinationLocation: draft.destinationLocation,
           arrival: draft.arrival,
           recognition: draft.destinationRecognition,
+          recognitionAudio: draft.destinationRecognitionAudio,
           allowDestination: draft.allowDestination,
         }
       : undefined,
@@ -150,3 +154,5 @@ export function publish(_db: Database, draft: Draft) {
 }
 
 export const updateActivityCover = (id: string, cover: string) => mutate(`${activity(id)}/cover`, { cover }, "PUT");
+
+export const readNotices = (_db: Database, ids: string[]) => mutate("/commands", {action:"readNotices",args:[ids]});

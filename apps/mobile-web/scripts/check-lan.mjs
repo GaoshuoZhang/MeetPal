@@ -65,17 +65,18 @@ try {
   });
   check("API still rejects unrelated origins", rejected.status() === 403);
 
+  const demos = await (await context.request.get(base + "/api/v1/auth/demo-accounts")).json();
   await page.goto(base + "/me");
   await page.getByRole("button", { name: "登录/注册" }).click();
-  await page.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }).click();
-  await page.getByRole("heading", { name: /^陈(叔|大伯)$/, exact: true }).waitFor();
+  await page.getByRole("button", { name: `${demos[0].name} · 演示`, exact: true }).click();
+  await page.getByRole("heading", { name: demos[0].name, exact: true }).waitFor();
   check("LAN login and session cookie work", true);
   await page.goto(base + "/start/activity");
   await page.getByRole("button", { name: "开始填写" }).click();
   await page.getByLabel("活动名", { exact: true }).fill("局域网填写验证");
   await page.getByLabel("简短介绍").fill("只检查草稿，不发布活动。");
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
-  await page.getByLabel("预计时长", { exact: false }).waitFor();
+  await page.getByRole("button", { name: /^下一步(?: · .+)?$/, exact: true }).click();
+  await page.getByLabel("自定预计时长", { exact: true }).waitFor();
   check("LAN HTTP can create a draft and advance the wizard", true);
   check("no browser runtime errors", errors.length === 0);
   await fs.mkdir("artifacts/location", { recursive: true });

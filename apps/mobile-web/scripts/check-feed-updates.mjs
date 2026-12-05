@@ -73,10 +73,10 @@ try {
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(base);
   await page.locator(".date-invitation").first().waitFor();
-  assert.equal(await page.locator(".date-invitation").count(), 20);
+  assert.equal(await page.locator(".date-invitation").count(), 10);
   assert.deepEqual(
     await page.locator(".today-calendar span").allTextContents(),
-    ["12月5号", "十月廿七", "星期六"],
+    ["12月5号", "十月廿七", "周六"],
   );
   assert.equal(
     await page.locator(".card-corner.registered").innerText(),
@@ -85,7 +85,7 @@ try {
   assert.equal(await page.locator(".card-corner.full").innerText(), "已满员");
   assert.equal(
     await page.locator(".date-countdown").first().innerText(),
-    "1天后",
+    "明天",
   );
   await fs.mkdir("artifacts/feed-updates", { recursive: true });
   await page.screenshot({ path: "artifacts/feed-updates/home.png" });
@@ -93,11 +93,13 @@ try {
     .locator(".date-invitation")
     .evaluateAll((els) => els.map((el) => el.getAttribute("href")));
   await page.getByRole("button", { name: "下一页", exact: true }).click();
-  assert.equal(await page.locator(".date-invitation").count(), 20);
+  assert.equal(await page.locator(".date-invitation").count(), 10);
   const ids2 = await page
     .locator(".date-invitation")
     .evaluateAll((els) => els.map((el) => el.getAttribute("href")));
   assert(ids2.every((id) => !ids1.includes(id)));
+  await page.getByRole("button", { name: "下一页", exact: true }).click();
+  await page.getByRole("button", { name: "下一页", exact: true }).click();
   await page.getByRole("button", { name: "下一页", exact: true }).click();
   assert.equal(await page.locator(".date-invitation").count(), 1);
   assert(
@@ -155,7 +157,7 @@ try {
   }
   assert.deepEqual(errors, []);
   console.log(
-    "PASS 20/20/1 pagination, joined-team exclusion, dates, colored corners, idle and failed-location preservation, fixed header in normal/large at 320/393px",
+    "PASS 10/10/10/10/1 pagination, joined-team exclusion, dates, colored corners, idle and failed-location preservation, fixed header in normal/large at 320/393px",
   );
   await context.close();
 } finally {

@@ -5,12 +5,7 @@ import assert from "node:assert/strict";
 import crypto from "node:crypto";
 const base = process.env.MEETPAL_URL || "http://127.0.0.1:4311";
 
-const ids = JSON.parse(
-  await fs.readFile(
-    new URL("../../api/src/seed-identities.json", import.meta.url),
-    "utf8",
-  ),
-);
+let ids;
 const browser = await chromium.launch({ channel: "chrome", headless: true });
 const context = await browser.newContext({
   viewport: { width: 393, height: 852 },
@@ -29,11 +24,11 @@ const check = (name, value) => {
   console.log("PASS", name);
 };
 const go = async (path) => {
-  await page.goto(base + path);
+  await page.goto(base + path, { waitUntil: "networkidle" });
   await page.locator(".app").waitFor();
 };
 const next = () =>
-  page.getByRole("button", { name: "下一步", exact: true }).click();
+  page.getByRole("button", { name: /^下一步(?: · .+)?$/, exact: true }).click();
 const directory = "artifacts/ui-remediation";
 await fs.mkdir(directory, { recursive: true });
 const capture = async (name, state, steps) => {
@@ -79,11 +74,9 @@ try {
     (await page.locator('input[type="password"]').count()) === 0,
   );
   const publicConfig = await (
-    await context.request.get(base + "/api/v1/settings/public")
+    await context.request.get(base + "/api/v1/auth/demo-accounts")
   ).json();
-  const demoName = publicConfig.demoAccounts.find(
-    (u) => u.id === ids.user.chen,
-  ).name;
+  const demoName = publicConfig[0].name;
   await page
     .getByRole("button", { name: `${demoName} · 演示`, exact: true })
     .click();
@@ -98,6 +91,18 @@ try {
       headers: { "X-Meetpal-Request": "1" },
     })
   ).json();
+  // Isolated scenario state uses current schema, never legacy database IDs.
+  ids = { user: { chen: snapshot.identity, lin: publicConfig[1].id },
+    team: { fishing: snapshot.teams[0].id, chess: snapshot.teams[1].id },
+    activity: { coast: snapshot.activities[0].id, garden: snapshot.activities[1].id } };
+  for (const t of snapshot.teams.slice(0, 2)) {
+    t.hidden = false; t.members[snapshot.identity] = "2020-01-01T00:00:00Z"; t.memberCount = 15;
+  }
+  const coastFixture = snapshot.activities[0];
+  Object.assign(coastFixture, { hostId: publicConfig[1].id, status: "open", date: "2099-01-01", destination: "海湾观景台", destinationLocation: {...coastFixture.placeLocation, name: "海湾观景台"}, allowDestination: true, destinationRecognition: "入口处见", arrival: "10:00", capacity: 30, registrations: {}, registrationCount: 1 });
+  Object.assign(snapshot.activities[1], { hostId: snapshot.identity, status: "ended" });
+  Object.assign(snapshot.activities[2], { hostId: snapshot.identity, status: "open", date: "2099-01-01" });
+  snapshot.proposals = [{ id: crypto.randomUUID(), teamId: ids.team.fishing, author: publicConfig[1].id, before: {time: "09:00"}, after: {time: "10:00"}, candidates: [snapshot.identity], total: 15, threshold: 5, counts: {yes: 0, no: 0, unsure: 0}, votes: {}, status: "pending" }];
   pristine = structuredClone(snapshot);
   await page.route("**/api/v1/**", async (route) => {
     const path = new URL(route.request().url()).pathname;
@@ -187,7 +192,7 @@ try {
     { kind: "monthly", calendar: "lunar", days: [15] },
   ]) {
     await openDraft(
-      draft("team", { cycle, step: 3 }),
+      draft("team", { cycle, step: 2 }),
     );
     while (await page.locator('.date-grid button[aria-pressed="true"]').count())
       await page
@@ -215,15 +220,15 @@ try {
   await openDraft(
     draft("team", {
       cycle: { kind: "monthly", calendar: "solar", days: [31] },
-      step: 3,
+      step: 2,
     }),
   );
-  await page.getByLabel("按哪种日历").selectOption("lunar");
+  await page.getByRole("tab", { name: "农历", exact: true }).click();
   await page.getByRole("button", { name: "初八", exact: true }).waitFor();
   check(
     "switching solar 31 to lunar allows choosing replacement day",
     (await page
-      .getByRole("heading", { name: "选好以后见面的日子", exact: true })
+      .getByRole("heading", { name: "集合时间", exact: true })
       .count()) === 1,
   );
   await page.getByRole("button", { name: "初八", exact: true }).click();
@@ -231,7 +236,7 @@ try {
   for (const width of [320, 393]) {
     await page.setViewportSize({ width, height: 852 });
     const rect = await page
-      .getByRole("button", { name: "下一步", exact: true })
+      .getByRole("button", { name: /^下一步(?: · .+)?$/, exact: true })
       .boundingBox();
     const main = await page.locator("main").boundingBox();
     check(
@@ -280,11 +285,11 @@ try {
     (await page.locator('[aria-invalid="true"]').count()) === 3,
   );
   await page.locator('[name="capacity"]').fill("8");
-  await page.getByRole("button", { name: "轻松慢走", exact: true }).click();
+  await page.getByRole("button", { name: "轻度", exact: true }).click();
   await page
     .locator("fieldset")
     .filter({ has: page.locator("legend", { hasText: "费用说明" }) })
-    .getByRole("button", { name: "另行说明", exact: true })
+    .getByRole("button", { name: "文字说明", exact: true })
     .click();
   await page.locator('[name="cost"]').fill("免费，交通自理");
   await next();
@@ -359,7 +364,7 @@ try {
   check(
     "stale draft enters recovery instead of resubmitting old version",
     (await page
-      .getByRole("heading", { name: "小队资料已更新，请重新核对", exact: true })
+      .getByRole("heading", { name: "小队资料有更新", exact: true })
       .count()) === 1,
   );
   await page.getByLabel("保留我的小队名").check();
@@ -472,7 +477,7 @@ try {
     meeting: "destination",
     attendance: "pending",
   };
-  await go("/me/records");
+  await go("/me/records?tab=joined");
   check(
     "participant record card uses saved destination",
     (
@@ -490,7 +495,7 @@ try {
     "hidden team vote controls disabled",
     await page
       .locator(".proposal .votes button")
-      .evaluateAll((buttons) => buttons.every((b) => b.disabled)),
+      .evaluateAll((buttons) => buttons.length > 0 && buttons.every((b) => b.disabled)),
   );
   fresh();
   await go("/");
@@ -529,7 +534,7 @@ try {
   );
   await page
     .locator("dialog")
-    .getByRole("button", { name: "下一步", exact: true })
+    .getByRole("button", { name: /^下一步(?: · .+)?$/, exact: true })
     .click();
   check(
     "reschedule separates meeting fields",
@@ -539,7 +544,7 @@ try {
   );
   await page
     .locator("dialog")
-    .getByRole("button", { name: "下一步", exact: true })
+    .getByRole("button", { name: /^下一步(?: · .+)?$/, exact: true })
     .click();
   await page
     .getByRole("button", { name: "确认调整并告知大家", exact: true })
@@ -659,6 +664,7 @@ try {
     ),
   );
 } catch (error) {
+  console.log(await page.locator("body").innerText());
   await page.screenshot({ path: `${directory}/failure.png` }).catch(() => {});
   throw error;
 } finally {

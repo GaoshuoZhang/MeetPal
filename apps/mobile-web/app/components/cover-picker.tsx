@@ -43,16 +43,15 @@ export function CoverPicker({ value, onChange, onBusyChange, disabled = false }:
   }
   return <section className="cover-picker" aria-labelledby={`${id}-title`}>
     <h3 id={`${id}-title`}>封面照片（选填）</h3>
-    <p className="muted" id={`${id}-hint`}>建议上传4:3横图，也支持竖图。不上传则显示示意图。</p>
     {value && <img className="cover-preview" src={value} alt="已选择的封面照片" />}
     <input ref={input} id={id} type="file" accept="image/jpeg,image/png,image/webp" className="sr-only" tabIndex={-1}
-      disabled={busy || disabled} aria-label="选择封面照片" aria-describedby={`${id}-hint`}
+      disabled={busy || disabled} aria-label="选择封面照片"
       onChange={(event) => { const file = event.target.files?.[0]; if (file) void change(file); }} />
     <div className="actions">
       <button type="button" className="btn secondary" disabled={busy || disabled} onClick={() => input.current?.click()}>{busy ? "正在保存照片…" : value ? "更换封面照片" : "上传封面照片"}</button>
-      {value && <button type="button" className="inline-control" disabled={busy || disabled} onClick={() => void change()}>恢复示意图</button>}
+      {value && <button type="button" className="inline-control" disabled={busy || disabled} onClick={() => void change()}>恢复默认封面</button>}
     </div>
-    {busy && <p role="status">正在处理照片，请稍候。</p>}
+    {busy && <p role="status">正在保存照片…</p>}
     {error && <p className="notice" role="alert">{error}</p>}
   </section>;
 }

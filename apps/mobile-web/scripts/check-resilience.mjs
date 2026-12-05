@@ -23,12 +23,17 @@ const check = (name, value) => {
 try {
   await mockLocationServices(context);
   let failed = false;
-  await page.route("**/api/v1/snapshot", (route) => {
+  await page.route("**/api/v1/snapshot", async (route) => {
     if (!failed) {
       failed = true;
       return route.abort("internetdisconnected");
     }
-    return route.continue();
+    const response = await route.fetch();
+    const snapshot = await response.json();
+    const activity = snapshot.activities[0];
+    Object.assign(activity, { status: "open", date: "2099-01-01", destination: "韧性测试目的地", destinationLocation: {...activity.placeLocation, name: "韧性测试目的地"}, allowDestination: true, nearby: "destination", distance: 20, registrations: {}, registrationCount: 0 });
+    snapshot.discoveryIds = [activity.id];
+    return route.fulfill({ json: snapshot });
   });
   await page.goto(base, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "重新连接" }).waitFor();
@@ -46,9 +51,7 @@ try {
   await page.getByLabel("或者看看其他城市").selectOption("海口市");
   await page.getByRole("button", { name: "查看这个城市", exact: true }).click();
   await page.locator("dialog").waitFor({ state: "detached" });
-  await page
-    .getByRole("link", { name: "查看榕树下象棋小队", exact: true })
-    .waitFor();
+  await page.locator(".date-invitation").first().waitFor();
   check(
     "manual city browsing hides all distances",
     (await page.locator(".distance").count()) === 0,

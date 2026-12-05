@@ -267,7 +267,7 @@ export function ApiProvider({ children }: { children: ReactNode }) {
       if (document.visibilityState === "visible")
         void apiRepository.refreshInBackground();
     };
-    const timer = setInterval(refresh, 30000);
+    const timer = setInterval(refresh, 5000);
     const resume = () => {
       if (document.visibilityState === "visible")
         void apiRepository.refreshOnReturn();

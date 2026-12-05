@@ -55,8 +55,8 @@ function ProposalCard({ proposal: p }: { proposal: Proposal }) {
         <div className="proposal-values" key={key}>
           <h4>{fieldNames[key]}</h4>
           <div className="proposal-comparison">
-            <div><span className="proposal-value-label">原安排</span>{key === "cover" && p.before.cover ? <img className="cover-preview" src={p.before.cover} alt="原封面" /> : <del>{key === "cover" ? "示意图" : changeValue(key, p.before[key as keyof typeof p.before])}</del>}</div>
-            <div><span className="proposal-value-label">提议改为</span>{key === "cover" && value ? <img className="cover-preview" src={String(value)} alt="提议封面" /> : <strong>{key === "cover" ? "示意图" : changeValue(key, value)}</strong>}</div>
+            <div><span className="proposal-value-label">原安排</span>{key === "cover" && p.before.cover ? <img className="cover-preview" src={p.before.cover} alt="原封面" /> : <del>{key === "cover" ? "默认封面" : changeValue(key, p.before[key as keyof typeof p.before])}</del>}</div>
+            <div><span className="proposal-value-label">提议改为</span>{key === "cover" && value ? <img className="cover-preview" src={String(value)} alt="提议封面" /> : <strong>{key === "cover" ? "默认封面" : changeValue(key, value)}</strong>}</div>
           </div>
         </div>
       ))}

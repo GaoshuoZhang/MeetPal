@@ -1,3 +1,5 @@
+import { PlanChanges } from "../components/plan-changes";
+import { FormFooter } from "../components/form-footer";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { useApp } from "../data/store";
@@ -10,10 +12,9 @@ import {
   statusLabel,
 } from "../data/domain";
 import type { Activity, Meeting } from "../data/types";
-import { Art, Empty, Modal, useAction } from "../components/ui";
-import { AppLink, PageTransition } from "../components/transitions";
+import { Empty, Modal, useAction } from "../components/ui";
+import { AppLink, PageTransition, InvitationTitle, InvitationText, InvitationBadge } from "../components/transitions";
 import {
-  ActivityDescription,
   MeetingChoices,
   MeetingInfo,
 } from "../components/activity-info";
@@ -39,22 +40,26 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
     <PageTransition>
       <div className="invitation-detail activity-detail">
         <div className="detail-body">
+          <div className="detail-heading-meta">
           <p className="detail-tag">
-            单次活动 · {residentName(a.hostId)}发起
+            <InvitationText resource={`/activities/${a.id}`} part="kind"><span>活动 · 单次{a.destination ? " · 出游" : ""}</span></InvitationText> · <InvitationText resource={`/activities/${a.id}`} part="host"><span className="invitation-inline">{residentName(a.hostId)}发起</span></InvitationText>
             {status !== "upcoming" ? ` · ${statusLabel(a, db.now)}` : ""}
           </p>
-          <h1 className="detail-title">{a.title}</h1>
+          {(r || available <= 0) && <InvitationBadge resource={`/activities/${a.id}`}><span className={`detail-status-badge ${r ? "registered" : "full"}`}>{r ? "已报名" : "已满员"}</span></InvitationBadge>}
+          </div>
+          <InvitationTitle resource={`/activities/${a.id}`}><h1 className="detail-title">{a.title}</h1></InvitationTitle>
+          {a.description && <p className="detail-desc detail-intro">{a.description}</p>}
           {a.hidden && (
             <p className="notice">这场活动已暂停公开展示。您的记录仍然保留。</p>
           )}
           <MeetingInfo
             activity={a}
+            showCover
             meeting={r?.meeting || meeting}
-            personal={!!r}
           />
           {r && meeting !== r.meeting && (
             <p className="notice">
-              新会合点尚未保存。请确认下方选择。
+              会合点已更改，尚未保存。
             </p>
           )}
           {!host && status === "upcoming" ? (
@@ -65,19 +70,21 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
               disabled={a.hidden || action.blocked}
             />
           ) : null}
+          <PlanChanges changes={a.changes} />
           <section className="activity-primary">
             <div className="capacity">
               <span>
                 {count}人已报 / {a.capacity === 0 ? "人数不限" : `${a.capacity}人`}
               </span>
-              <b>{registrationLabel(a, db.now)}</b>
+              <InvitationText resource={`/activities/${a.id}`} part="capacity"><b>{registrationLabel(a, db.now)}</b></InvitationText>
             </div>
 
-            <p className="participation-summary">
-              <span>费用：{a.cost}</span>
-              <span>体力：{a.effort}</span>
-              {a.durationHours ? <span>预计{a.durationHours}小时</span> : null}
-            </p>
+            <dl className="participation-summary">
+              <div><dt>费用</dt><dd>{a.cost}{a.costAudio && <audio className="activity-voice" controls preload="metadata" aria-label="费用语音说明" src={a.costAudio}/>}</dd></div>
+              <div><dt>体力消耗</dt><dd>{a.effort}</dd></div>
+              {!!a.accessibility?.length && <div><dt>无障碍友好</dt><dd>{a.accessibility.join("、")}</dd></div>}
+              {a.durationHours ? <div><dt>时长</dt><dd>预计{a.durationHours}小时</dd></div> : null}
+            </dl>
             {!cancel && action.feedback}
             <div className="actions">
               {host ? (
@@ -85,7 +92,7 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
                   管理本场活动
                 </AppLink>
               ) : status === "upcoming" ? (
-                r ? (
+                <FormFooter>{r ? (
                   <>
                     <button
                       className="btn secondary"
@@ -95,7 +102,7 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
                         setCancel(true);
                       }}
                     >
-                      已报名 · 取消报名
+                      取消报名
                     </button>
                     {a.allowDestination && meeting !== r.meeting ? (
                       <button
@@ -111,19 +118,18 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
                         保存新的会合点
                       </button>
                     ) : null}
-                    <AppLink className="inline-link" to={`/me/records/${a.id}`}>
-                      查看我的会合安排
-                    </AppLink>
+
                   </>
                 ) : (
                   <>
                     <button
-                      className="btn"
+                      className="btn participation-button"
+                      aria-busy={action.working}
                       disabled={available <= 0 || a.hidden || action.blocked}
                       onClick={() =>
                         action.run(
                           (s) => register(s, a.id, meeting),
-                          "报名成功，集合安排已放入「活动记录」。",
+                          "报名成功",
                         )
                       }
                     >
@@ -136,13 +142,10 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
                             : "我要报名"}
                     </button>
                   </>
-                )
+                )}</FormFooter>
               ) : (
                 <>
-                  <p className="notice">
-                    {statusLabel(a, db.now)}
-                    {status === "started" ? "，报名已关闭。" : "。"}
-                  </p>
+
                   {r && status === "started" && r.attendance === "pending" ? (
                     <button
                       className="btn secondary"
@@ -157,20 +160,11 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
                       今天来不了，告知发起人
                     </button>
                   ) : null}
-                  {r ? (
-                    <AppLink
-                      className="btn secondary"
-                      to={`/me/records/${a.id}`}
-                    >
-                      查看我的活动记录
-                    </AppLink>
-                  ) : null}
+
                 </>
               )}
             </div>
           </section>
-          <Art cover={a.cover} art={a.art} id={a.id} detail />
-          <ActivityDescription activity={a} />
         </div>
         {cancel ? (
           <Modal

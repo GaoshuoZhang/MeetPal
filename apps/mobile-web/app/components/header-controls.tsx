@@ -6,7 +6,7 @@ import { Modal, Notice } from "./ui";
 
 let attempted = false;
 
-export function HeaderControls({ hideCity = false }: { hideCity?: boolean }) {
+export function HeaderControls({ hideCity = false, cityOnly = false }: { hideCity?: boolean; cityOnly?: boolean }) {
   const db = useApp();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -57,7 +57,7 @@ export function HeaderControls({ hideCity = false }: { hideCity?: boolean }) {
   }, [db.geo?.mode, db.geo?.city]);
 
   return (
-    <div className="header-controls">
+    <div className={cityOnly ? "location-control" : "header-controls"}>
       {!hideCity && (
         <button
           className="city-trigger"
@@ -83,14 +83,14 @@ export function HeaderControls({ hideCity = false }: { hideCity?: boolean }) {
           </span>
         </button>
       )}
-      <button
+      {!cityOnly && <button
         className="settings-trigger"
         aria-label={db.largeText ? "使用标准字号" : "使用大字号"}
         aria-pressed={db.largeText}
         onClick={() => apiRepository.setLargeText(!db.largeText)}
       >
         大字
-      </button>
+      </button>}
       {!hideCity && open && (
         <Modal title="选择所在城市" close={() => setOpen(false)}>
           <div className="city-panel">

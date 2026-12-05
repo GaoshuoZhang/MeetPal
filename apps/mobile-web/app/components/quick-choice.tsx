@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Field } from "./field";
 export function QuickChoice({
   name,
@@ -19,19 +19,21 @@ export function QuickChoice({
   numeric?: boolean;
   optional?: boolean;
 }) {
+  const errorId = `${useId()}-error`;
   const [custom, setCustom] = useState(
     () => !!value && !options.some((o) => o.value === value),
   );
   return (
     <fieldset
-      className="quick-choice"
+      className={`quick-choice${name === "duration" ? " duration-choice" : name === "capacity" ? " capacity-choice" : ""}`}
       aria-invalid={!custom && error ? true : undefined}
+      aria-describedby={!custom && error ? errorId : undefined}
       tabIndex={!custom && error ? -1 : undefined}
     >
       <legend>{label}</legend>
       <div className="quick-options" role="group" aria-label={label}>
         {[
-          ...(optional ? [{ value: "", label: "暂不确定" }] : []),
+          ...(optional ? [{ value: "", label: "不确定" }] : []),
           ...options,
         ].map((o) => (
           <button
@@ -46,13 +48,13 @@ export function QuickChoice({
             {o.label}
           </button>
         ))}
-        {name === "capacity" ? (
+        {numeric ? (
           <label className="capacity-custom">
-            <input aria-label="自定报名人数" aria-invalid={custom && error ? true : undefined} aria-describedby={error ? "capacity-error" : undefined} name="capacity" type="number" inputMode="numeric" min="1" max="99" step="1" placeholder="___"
+            <input aria-label={name === "capacity" ? "自定报名人数" : "自定预计时长"} aria-invalid={custom && error ? true : undefined} aria-describedby={error ? errorId : undefined} name={name} type="number" inputMode={name === "duration" ? "decimal" : "numeric"} min={name === "duration" ? "0.01" : "1"} max={name === "duration" ? "999" : "99"} step={name === "duration" ? "any" : "1"} placeholder="___"
               value={custom ? value : ""}
               onFocus={() => { if (!custom) { setCustom(true); onChange(""); } }}
-              onChange={(e) => { setCustom(true); onChange(e.target.value); }} />
-            人
+              onChange={(e) => { setCustom(true); onChange(name === "capacity" && e.target.value === "0" ? "" : e.target.value); }} />
+            {name === "duration" ? "小时" : "人"}
           </label>
         ) : <button
           type="button"
@@ -65,7 +67,7 @@ export function QuickChoice({
           另行说明
         </button>}
       </div>
-      {custom && name !== "capacity" && (
+      {custom && !numeric && (
         <Field name={name} label={`${label}（另行说明）`} error={error}>
           {(attrs) => (
             <input
@@ -79,8 +81,8 @@ export function QuickChoice({
           )}
         </Field>
       )}
-      {(!custom || name === "capacity") && error && (
-        <p id={name === "capacity" ? "capacity-error" : undefined} className="field-error" role="alert">
+      {(!custom || numeric) && error && (
+        <p id={errorId} className="field-error" role="alert">
           {error}
         </p>
       )}

@@ -1,5 +1,7 @@
 import { Icon } from "./icons";
 import {
+  startTransition,
+  ViewTransition,
   useLayoutEffect,
   useId,
   useRef,
@@ -127,7 +129,7 @@ export function Empty({
         {apiRepository.needsSync ? "已保存，最新安排暂时没能显示" : title}
       </Heading>
       {apiRepository.needsSync ? (
-        <p>请重新加载，无需重复填写。</p>
+        <p>重新加载即可，填写内容还在。</p>
       ) : (
         children
       )}
@@ -175,7 +177,7 @@ export function Art({
           height={art === "coast" ? 456 : 564}
         />
       )}
-      {!cover && <span className="art-label">示意图</span>}
+
     </div>
   );
 }
@@ -193,7 +195,7 @@ export function useAction(onError?: (error: unknown) => boolean | void) {
   ) {
     if (busy.current) return;
     if (apiRepository.needsSync) {
-      setError("已保存。请先点“重新加载”，再继续。");
+      setError("已保存，重新加载后即可继续。");
       return;
     }
     busy.current = true;
@@ -203,7 +205,7 @@ export function useAction(onError?: (error: unknown) => boolean | void) {
     try {
       await action(apiRepository.snapshot());
       setError("");
-      setMessage(success);
+      startTransition(() => setMessage(success));
       after?.();
     } catch (e) {
       const handled = onError?.(e);
@@ -255,8 +257,8 @@ export function useAction(onError?: (error: unknown) => boolean | void) {
     feedback: (
       <>
         <Notice error>{error}</Notice>
-        <Notice>{message}</Notice>
-        {working && <Notice>正在保存，请稍等…</Notice>}
+        {message && <ViewTransition default="none" enter="feedback-enter" exit="fade-out"><div className="action-success"><Notice>{message}</Notice></div></ViewTransition>}
+        {working && <Notice>正在保存…</Notice>}
         {dialog}
       </>
     ),

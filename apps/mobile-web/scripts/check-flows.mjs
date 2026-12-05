@@ -33,7 +33,7 @@ const base = process.env.MEETPAL_URL || "http://127.0.0.1:4311",
     channel: process.env.PLAYWRIGHT_CHANNEL || "chrome",
     headless: true,
   });
-const c = await browser.newContext({ viewport: { width: 393, height: 852 } }),
+const c = await browser.newContext({ viewport: { width: 393, height: 852 }, reducedMotion:"reduce" }),
   page = await c.newPage();
 await mockLocationServices(c);
 await mockVenueSearch(c);
@@ -48,7 +48,7 @@ const check = (name, value) => {
 };
 const next = async () => {
   const previous = await page.locator(".form-step").innerText();
-  await page.getByRole("button", { name: "下一步", exact: true }).click();
+  await page.getByRole("button", { name: /^下一步(?: · .+)?$/, exact: true }).click();
   await page.waitForFunction(
     (text) => document.querySelector(".form-step")?.textContent !== text,
     previous,
@@ -59,19 +59,16 @@ const go = async (route, p = page) => {
   await p.locator(".app").waitFor();
 };
 async function pickVenue(label, name) {
-  await page.getByRole("button", { name: label, exact: true }).click();
-  const modal = page.getByRole("dialog");
-  await modal.getByLabel("地点名称", { exact: true }).fill(name);
-  await modal.getByRole("button", { name: "搜索", exact: true }).click();
-  await modal.locator(".venue-results button").first().click();
+  await page.evaluate(async()=>{await Promise.all(document.getAnimations().map(a=>a.finished.catch(()=>{})));await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));});
+  await page.getByRole("combobox", {name:label,exact:true}).fill(name);
+  assert.equal(await page.getByRole("combobox",{name:label,exact:true}).inputValue(),name);
+  await page.getByRole("button", {name:`搜索${label}`,exact:true}).click();
+  await page.getByRole("option").first().click();
 }
 async function customChoice(label, value) {
-  await page
-    .locator("fieldset")
-    .filter({ has: page.locator("legend", { hasText: label }) })
-    .getByRole("button", { name: "另行说明", exact: true })
-    .click();
-  await page.getByLabel(`${label}（另行说明）`, { exact: true }).fill(value);
+  const field=page.locator("fieldset").filter({has:page.locator("legend",{hasText:label})});
+  await field.getByRole("button",{name:"文字说明",exact:true}).click();
+  await field.getByRole("textbox").fill(value);
 }
 try {
   await go("/me");
@@ -101,9 +98,9 @@ try {
   await page.getByRole("button", { name: "开始填写" }).click();
   await page.getByLabel("小队名", { exact: true }).fill(f.title + "小队");
   await next();
-  await pickVenue("集合地点", "邻里中心");
+  await page.getByRole("tab", { name: "每天", exact: true }).click();
   await next();
-  await page.getByLabel("多久见一次").selectOption("daily");
+  await pickVenue("集合地点", "邻里中心");
   await next();
   await page.getByRole("button", { name: "确认创建小队" }).click();
   await page.waitForURL(/\/teams\/[^/]+$/);
@@ -123,17 +120,17 @@ try {
   await page.getByLabel("活动名", { exact: true }).fill(f.title + "出游");
   await page.getByLabel("简短介绍").fill("联调浏览器完整发布与报名流程。");
   await next();
-  await customChoice("预计时长（选填）", "1.5");
+  await page.getByLabel("自定预计时长",{exact:true}).fill("1.5");
   await next();
   await pickVenue("集合地点", "邻里中心");
-  await customChoice("怎样认出您", "戴蓝帽子");
-  await page.getByText("这是一次出游，还要前往另一个目的地").click();
+  await customChoice("碰头点", "戴蓝帽子");
+  await page.getByText("集合后，一同前往目的地").click();
   await next();
   await pickVenue("目的地", "海湾观景台");
-  await customChoice("目的地怎样会合", "观景台入口见");
+  await customChoice("碰头点", "观景台入口见");
   await next();
   await page.getByLabel("自定报名人数", { exact: true }).fill("2");
-  await customChoice("行走或体力说明", "轻松慢走，可随时休息");
+  await page.getByRole("button",{name:"轻度",exact:true}).click();
   await customChoice("费用说明", "免费，交通自理");
   await next();
   await page.getByRole("button", { name: "确认发布活动" }).click();
@@ -150,6 +147,7 @@ try {
   check("published activity survives reload", true);
   const cc = await browser.newContext({
       viewport: { width: 393, height: 852 },
+      reducedMotion:"reduce",
     }),
     participant = await cc.newPage();
   await mockLocationServices(cc);
@@ -157,11 +155,13 @@ try {
   participant.on("pageerror", (e) => errors.push(e.message));
   await go("/me", participant);
   await participant.getByRole("button", { name: "登录/注册" }).click();
+  const demoAccounts=await (await cc.request.get(base+"/api/v1/auth/demo-accounts")).json();
+  const demo=demoAccounts[0];
   await participant
-    .getByRole("button", { name: "林阿姨 · 演示", exact: true })
+    .getByRole("button", { name: demo.name+" · 演示", exact: true })
     .click();
   await participant
-    .getByRole("heading", { name: "林阿姨", exact: true })
+    .getByRole("heading", { name: demo.name, exact: true })
     .waitFor();
   await go(`/activities/${activityId}`, participant);
   await participant.locator('input[value="destination"]').check();
@@ -169,22 +169,20 @@ try {
     .getByRole("button", { name: "我要报名", exact: true })
     .click();
   await participant
-    .getByRole("button", { name: "已报名 · 取消报名", exact: true })
+    .getByRole("button", { name: "取消报名", exact: true })
     .waitFor();
   check("another resident registers at destination", true);
   fixtureAction("start");
   await go(`/manage/activities/${activityId}`);
   await page.getByRole("button", { name: "确认已到场" }).click();
   await page.getByText("已到场", { exact: true }).waitFor();
-  await page.getByRole("button", { name: "确认本场结束", exact: true }).click();
-  await page
-    .getByText("已核对完整名单，其他未告知、未点名的居民记为未到场")
-    .click();
-  await page.getByRole("button", { name: "确认结束并保存结果" }).click();
+  check("no manual activity closure", await page.getByRole("button",{name:"确认本场结束",exact:true}).count()===0);
+  fixtureAction("end-day");
+  await go(`/manage/activities/${activityId}`);
   await page.getByText("我发起的 · 已结束", { exact: true }).waitFor();
-  check("host confirms arrival and closes activity", true);
+  check("past-date activity ends automatically", true);
   await go(`/me/records/${activityId}`, participant);
-  await participant.getByText("参加结果：已到场", { exact: true }).waitFor();
+  await participant.locator(".record-status").filter({hasText:/^已到场$/}).waitFor();
   check("participant sees completed snapshot and arrival", true);
   await participant.getByRole("button", { name: /反馈|核对|遇到/ }).click();
   await participant.getByLabel("需要核对什么").fill(f.title + "反馈");

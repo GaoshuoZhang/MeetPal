@@ -15,10 +15,11 @@ const go=async route=>{await page.goto(base+route);await page.locator('h1').wait
 await fs.mkdir('artifacts/entry-pages',{recursive:true});
 try{
  await go('/start');await page.screenshot({path:'artifacts/entry-pages/start.png'});
- const pairs=await page.locator('.hub-card').first().evaluate(el=>({bg:getComputedStyle(el).backgroundColor,title:getComputedStyle(el.querySelector('b')).color,body:getComputedStyle(el.querySelector('.hub-copy > span')).color}));
+ const cards=await page.locator('.start-invitation').all();assert.equal(cards.length,2);
+ const pairs=await Promise.all(cards.map(card=>card.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,title:getComputedStyle(el.querySelector('h2')).color,body:getComputedStyle(el.querySelector('.start-description')).color}))));
  const lum=c=>{const v=c.match(/\d+/g).slice(0,3).map(n=>{const x=+n/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});return v[0]*.2126+v[1]*.7152+v[2]*.0722;};
- for(const key of ['title','body']){const a=lum(pairs[key]),b=lum(pairs.bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);assert(ratio>=4.5);console.log(`${key} contrast ${ratio.toFixed(2)}:1`);}
- for(const [name,path] of [['发起一次活动','/start/activity'],['建一个长期小队','/start/team']]){
+ for(const [index,pair] of pairs.entries())for(const key of ['title','body']){const a=lum(pair[key]),b=lum(pair.bg),ratio=(Math.max(a,b)+.05)/(Math.min(a,b)+.05);assert(ratio>=4.5,`card ${index+1} ${key} contrast ${ratio.toFixed(2)}`);console.log(`card ${index+1} ${key} contrast ${ratio.toFixed(2)}:1`);}
+ for(const [name,path] of [['发起一次活动','/start/activity'],['建一个小队','/start/team']]){
   await go('/start');const link=page.getByRole('link',{name:new RegExp(name)});
   await link.focus();assert.notEqual(await link.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
   await page.keyboard.press('Enter');await page.waitForURL('**'+path);
@@ -41,7 +42,7 @@ try{
  assert(await page.getByRole('button',{name:'退出登录',exact:true}).isEnabled());
  for(const route of ['/start','/me'])for(const width of [320,393,768])for(const large of [false,true]){
   await page.setViewportSize({width,height:852});await go(route);
-  await page.locator('.app').evaluate((el,on)=>el.classList.toggle('large-text',on),large);
+  await page.evaluate(on=>document.documentElement.classList.toggle('large-text',on),large);
   assert(await page.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   if(route==='/me'){
    const profile=await page.locator('.person-profile').boundingBox(),bell=await page.locator('.person-notices').boundingBox();

@@ -197,7 +197,7 @@ export function LoginForm({
           disabled={busy || (step === "name" && !name.trim())}
         >
           {busy
-            ? "请稍等…"
+            ? step === "phone" ? "正在发送…" : "正在验证…"
             : step === "phone"
               ? "发送验证码"
               : step === "name"

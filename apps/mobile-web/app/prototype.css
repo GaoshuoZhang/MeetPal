@@ -165,16 +165,7 @@ a {
   object-position: center 48%;
   display: block;
 }
-.art-label {
-  position: absolute;
-  right: 9px;
-  bottom: 7px;
-  background: #fffcf7ed;
-  color: #6a6055;
-  font-size: 0.89rem;
-  padding: 2px 6px;
-  border-radius: 4px;
-}
+
 .card-copy {
   padding: 14px 15px 0;
 }
@@ -842,4 +833,27 @@ textarea {
   .date-index .date-today {
     margin: 0;
   }
+}
+
+.calendar-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: #efece7;
+}
+.calendar-tabs [role="tab"] {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  padding: 10px 16px;
+  border-radius: 9px;
+  background: transparent;
+  color: var(--muted);
+}
+.calendar-tabs [aria-selected="true"] {
+  background: #fff;
+  color: var(--brand);
+  font-weight: 650;
+  box-shadow: 0 1px 4px #302e291a;
 }

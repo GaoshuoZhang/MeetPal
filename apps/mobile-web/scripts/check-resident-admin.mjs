@@ -123,8 +123,8 @@ try {
       await m.getByRole("button", { name: "使用大字号", exact: true }).click();
     await m.getByRole("button", { name: "登录/注册", exact: true }).click();
     await m.getByText("演示账户", { exact: true }).waitFor();
-    const first = m.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }),
-      second = m.getByRole("button", { name: "林阿姨 · 演示", exact: true });
+    const first = m.getByRole("button", { name: /· 演示$/, exact: true }).nth(0),
+      second = m.getByRole("button", { name: /· 演示$/, exact: true }).nth(1);
     const a = await first.boundingBox(),
       b = await second.boundingBox();
     assert(

@@ -1,3 +1,5 @@
+import { UnreadBadge } from "../components/unread-badge";
+import { UpcomingMeetings } from "../components/upcoming-meetings";
 import { Icon } from "../components/icons";
 import { useApp, apiRepository } from "../data/store";
 import { useState } from "react";
@@ -26,11 +28,11 @@ export default function Me() {
           ) : (
             <div className="person-copy">
               <h1>先看看附近的邀约</h1>
-              <p className="muted">公开计划不用登录也能查看。</p>
+              <p className="muted">登录后，找回您的活动和小队。</p>
             </div>
           )}
           <AppLink className="person-notices" to="/me/notices" aria-label="通知">
-            <BellOutlined aria-hidden="true" />
+            <BellOutlined aria-hidden="true" /><UnreadBadge />
           </AppLink>
         </div>
         {!db.identity && (
@@ -56,10 +58,11 @@ export default function Me() {
             <Icon name="next" />
           </span>
         </AppLink>
+        <UpcomingMeetings />
         <Notice error>{error}</Notice>
         {db.identity && (
           <button
-            className="btn quiet logout-action"
+            className="btn secondary logout-action"
             disabled={loggingOut}
             onClick={async () => {
               setLoggingOut(true); setError("");

@@ -1,4 +1,6 @@
-import { useMemo, useState } from "react";
+import { HeaderControls } from "../components/header-controls";
+import { useEffect, useMemo, useState } from "react";
+import { useLocation } from "react-router";
 import { todayLabels } from "../data/calendar";
 import { useApp, apiRepository } from "../data/store";
 import { discover, sortInvitations } from "../data/discovery";
@@ -8,8 +10,18 @@ import { PageTransition } from "../components/transitions";
 
 const shortPlaceName = (name: string) =>
   name.replace(/(?:特别行政区|[市县区])$/, "");
+const PAGE_SIZE = 10;
+type FeedView = {
+  sorting: { key: string; mode: "time" | "distance" };
+  paging: { key: string; page: number };
+};
+// Restore the same cards before the return snapshot is captured. A new visit
+// has a different history key and starts from page one.
+const historyViews = new Map<string, FeedView>();
 
 export default function Home() {
+  const location = useLocation();
+  const savedView = historyViews.get(location.key);
   const db = useApp();
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
@@ -19,7 +31,7 @@ export default function Home() {
   const [sorting, setSorting] = useState<{
     key: string;
     mode: "time" | "distance";
-  }>({ key: "", mode: "time" });
+  }>(() => savedView?.sorting || { key: "", mode: "time" });
   const mode = precise
     ? sorting.key === scopeKey
       ? sorting.mode
@@ -44,8 +56,12 @@ export default function Home() {
     db.discoveryCity || db.geo?.city || "附近",
   );
   const pageKey = `${scopeKey}:${mode}`;
-  const [paging, setPaging] = useState({ key: pageKey, page: 1 });
-  const pages = Math.max(1, Math.ceil(list.length / 20));
+  const [paging, setPaging] = useState(() => savedView?.paging || { key: pageKey, page: 1 });
+  useEffect(() => {
+    historyViews.set(location.key, { sorting, paging });
+    if (historyViews.size > 40) historyViews.delete(historyViews.keys().next().value!);
+  }, [location.key, sorting, paging]);
+  const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const page = Math.min(paging.key === pageKey ? paging.page : 1, pages);
   function changePage(next: number) {
     setPaging({ key: pageKey, page: next });
@@ -55,16 +71,16 @@ export default function Home() {
     <PageTransition>
       <div className="discovery-feed">
         <h1 className="sr-only">活动</h1>
-        {list.length > 0 && (
+        {(
           <div className="content-pad discovery-heading">
-            <time className="today-calendar" dateTime={today.date}>
+            <div className="discovery-date-row"><time className="today-calendar" dateTime={today.date}>
               <span>{today.solar}</span>
               {" · "}
               <span>{today.lunar}</span>
               {" · "}
               <span>{today.weekday}</span>
-            </time>
-            <div className="discovery-title-row">
+            </time><HeaderControls cityOnly /></div>
+            {list.length > 0 && <div className="discovery-title-row">
               <h2 className="form-title discovery-title">
                 {db.discoveryFallback
                   ? `${currentPlace}清宁，不妨看看${invitationPlace}`
@@ -89,12 +105,12 @@ export default function Home() {
                   {mode === "time" ? "即将发生" : "离我最近"}
                 </button>
               )}
-            </div>
+            </div>}
           </div>
         )}
         {list.length ? (
           list
-            .slice((page - 1) * 20, page * 20)
+            .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
             .map((item) => <DateCard key={item.item.id} invitation={item} />)
         ) : (
           <section className="content-pad">
@@ -105,7 +121,7 @@ export default function Home() {
             </h2>
             <p className="form-intro">
               {db.location === "none"
-                ? "选择右上角的城市，看看当地邀约。"
+                ? "选择上方的城市，看看当地邀约。"
                 : "换个城市看看，或发起一次邀约。"}
             </p>
           </section>

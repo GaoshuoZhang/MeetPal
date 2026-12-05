@@ -2,7 +2,7 @@ import { chromium } from "playwright";
 import assert from "node:assert/strict";
 const b = await chromium.launch({ channel: "chrome", headless: true });
 try {
-  const c = await b.newContext();
+  const c = await b.newContext({ geolocation: { latitude: 20.04, longitude: 110.32 }, permissions: ["geolocation"] });
   let city = "海口市",
     lookups = 0,
     hold = false,

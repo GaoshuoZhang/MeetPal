@@ -1,3 +1,4 @@
+import { useId } from "react";
 import type { Cycle } from "../data/types";
 import { lunarDay, weekdays } from "../data/calendar";
 
@@ -12,6 +13,10 @@ export function CycleFields({
   stage?: "all" | "schedule" | "days";
   error?: string;
 }) {
+  const calendarId = useId();
+  function selectCalendar(calendar: Cycle["calendar"]) {
+    change({ ...value, calendar, days: value.days.filter(day => calendar === "solar" || day <= 30) });
+  }
   function toggle(day: number) {
     change({
       ...value,
@@ -23,54 +28,55 @@ export function CycleFields({
   return (
     <>
       {stage !== "days" && (
-        <label className="field">
-          多久见一次
-          <select
-            name="cycleKind"
-            autoComplete="off"
-            value={value.kind}
-            onChange={(e) =>
-              change({
-                kind: e.target.value as Cycle["kind"],
-                calendar: "solar",
-                days:
-                  e.target.value === "weekly"
-                    ? [2, 6]
-                    : e.target.value === "monthly"
-                      ? [15]
-                      : [],
-              })
-            }
-          >
-            <option value="daily">每天</option>
-            <option value="weekly">每周</option>
-            <option value="monthly">每月</option>
-          </select>
-        </label>
+        <div className="field cycle-option">
+          <span id={`${calendarId}-kind-label`}>多久见一次</span>
+          <div className="calendar-tabs" role="tablist" aria-labelledby={`${calendarId}-kind-label`}>
+            {(["daily", "weekly", "monthly"] as const).map((kind, index, kinds) => {
+              const select = (next: Cycle["kind"]) => {
+                if (next !== value.kind) change({kind: next, calendar: "solar", days: next === "weekly" ? [2,6] : next === "monthly" ? [15] : []});
+              };
+              return <button key={kind} id={`${calendarId}-${kind}`} type="button" role="tab"
+                aria-selected={value.kind === kind} tabIndex={value.kind === kind ? 0 : -1}
+                onClick={() => select(kind)}
+                onKeyDown={event => {
+                  if (!["ArrowLeft","ArrowRight","Home","End"].includes(event.key)) return;
+                  event.preventDefault();
+                  const next = kinds[event.key === "Home" ? 0 : event.key === "End" ? 2 : (index + (event.key === "ArrowRight" ? 1 : 2)) % 3];
+                  select(next); document.getElementById(`${calendarId}-${next}`)?.focus();
+                }}>{["每天","每周","每月"][index]}</button>;
+            })}
+          </div>
+        </div>
       )}
       {value.kind === "monthly" && stage !== "days" ? (
-        <label className="field">
-          按哪种日历
-          <select
-            name="cycleCalendar"
-            autoComplete="off"
-            value={value.calendar}
-            onChange={(e) =>
-              change({
-                ...value,
-                calendar: e.target.value as Cycle["calendar"],
-                days: value.days.filter((d) => d <= 30),
-              })
-            }
-          >
-            <option value="solar">公历</option>
-            <option value="lunar">农历</option>
-          </select>
-        </label>
+        <div className="field cycle-option">
+          <span id={`${calendarId}-label`}>按哪种日历</span>
+          <div className="calendar-tabs" role="tablist" aria-labelledby={`${calendarId}-label`}>
+            {(["solar", "lunar"] as const).map(calendar => (
+              <button type="button" role="tab" key={calendar}
+                id={`${calendarId}-${calendar}`} aria-selected={value.calendar === calendar}
+                aria-controls={stage === "all" ? `${calendarId}-days` : undefined}
+                tabIndex={value.calendar === calendar ? 0 : -1}
+                onClick={() => selectCalendar(calendar)}
+                onKeyDown={event => {
+                  if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+                  event.preventDefault();
+                  const next = event.key === "Home" ? "solar" : event.key === "End" ? "lunar" : calendar === "solar" ? "lunar" : "solar";
+                  selectCalendar(next);
+                  document.getElementById(`${calendarId}-${next}`)?.focus();
+                }}>
+                {calendar === "solar" ? "公历" : "农历"}
+              </button>
+            ))}
+          </div>
+        </div>
       ) : null}
       {value.kind !== "daily" && stage !== "schedule" ? (
         <fieldset
-          className="cycle-group"
+          className="cycle-group cycle-dates"
+          id={`${calendarId}-days`}
+          role={value.kind === "monthly" && stage === "all" ? "tabpanel" : undefined}
+          aria-labelledby={value.kind === "monthly" && stage === "all" ? `${calendarId}-${value.calendar}` : undefined}
           tabIndex={-1}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "cycle-error" : undefined}
@@ -109,16 +115,7 @@ export function CycleFields({
           {error}
         </p>
       )}
-      {value.kind === "monthly" && stage !== "schedule" ? (
-        <details className="muted">
-          <summary>遇到小月或闰月怎么办？</summary>
-          <p>
-            {value.calendar === "lunar"
-              ? "农历小月没有三十时跳过当月，闰月也按相同日期见面。"
-              : "当月没有所选日期时，会跳过该月。"}
-          </p>
-        </details>
-      ) : null}
+
     </>
   );
 }

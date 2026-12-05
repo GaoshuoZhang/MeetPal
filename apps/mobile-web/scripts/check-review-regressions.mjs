@@ -70,7 +70,7 @@ try {
     snapshot.identity = loginIdentity;
     return route.fulfill({ json: { ok: true } });
   });
-  await page.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }).click();
+  await page.getByRole("button", { name: /· 演示$/, exact: true }).first().click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
   assert.equal(
     await page.getByLabel("小队名", { exact: true }).inputValue(),
@@ -90,7 +90,7 @@ try {
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await page.getByRole("button", { name: "开始填写", exact: true }).click();
   loginIdentity = "review-new";
-  await page.getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true }).click();
+  await page.getByRole("button", { name: /· 演示$/, exact: true }).first().click();
   await page.getByRole("dialog").waitFor({ state: "detached" });
 
   assert.equal(

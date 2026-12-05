@@ -52,7 +52,7 @@ try {
       await p.goto(base);
       await p.locator(".date-invitation").first().waitFor();
       assert.equal(await p.locator(".city-name").innerText(), city);
-      assert.equal(await p.locator(".date-invitation").count(), 20);
+      assert.equal(await p.locator(".date-invitation").count(), 10);
       assert.equal(await p.locator(".sort-toggle").count(), precise ? 1 : 0);
       const expectFirst = async (n) =>
         assert.equal(
@@ -63,9 +63,11 @@ try {
       if (precise) {
         const before = await p.locator(".sort-toggle").innerText();
         await p.getByRole("button", { name: "下一页", exact: true }).click();
+        assert.equal(await p.locator(".date-invitation").count(), 10);
+        await p.getByRole("button", { name: "下一页", exact: true }).click();
         assert.equal(await p.locator(".date-invitation").count(), 5);
         await p.locator(".sort-toggle").click();
-        assert.equal(await p.locator(".date-invitation").count(), 20);
+        assert.equal(await p.locator(".date-invitation").count(), 10);
         await expectFirst(local ? 24 : 0);
         assert.notEqual(await p.locator(".sort-toggle").innerText(), before);
         await p.evaluate(() => window.dispatchEvent(new Event("focus")));

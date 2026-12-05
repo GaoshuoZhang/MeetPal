@@ -1,13 +1,11 @@
-import { CoverPicker } from "../components/cover-picker";
+import { PlanChanges } from "../components/plan-changes";
 import { useState } from "react";
 import { useParams } from "react-router";
 import { useApp } from "../data/store";
 import { residentName } from "../data/store";
 import {
   activityState,
-  updateActivityCover,
   cancelActivity,
-  finishActivity,
   markAttendance,
   reschedule,
   statusLabel,
@@ -22,11 +20,9 @@ function Management({ activity: a }: { activity: Activity }) {
   const db = useApp(),
     action = useAction(),
     state = activityState(a, db.now);
-  const [modal, setModal] = useState<"cancel" | "finish" | "reschedule" | null>(
+  const [modal, setModal] = useState<"cancel" | "reschedule" | null>(
     null,
   );
-  const [held, setHeld] = useState(true),
-    [checked, setChecked] = useState(false);
   const entries = Object.entries(a.registrations);
   return (
     <PageTransition>
@@ -35,34 +31,34 @@ function Management({ activity: a }: { activity: Activity }) {
         <div className="detail-body">
           <p className="detail-tag">我发起的 · {statusLabel(a, db.now)}</p>
           <h1 className="detail-title">{a.title}</h1>
-          <details className="cover-management"><summary>更换活动封面</summary><CoverPicker value={a.cover} onChange={(cover) => updateActivityCover(a.id, cover)} disabled={a.hidden || action.blocked} /></details>
           <MeetingInfo activity={a} />
           {!modal && action.feedback}
           <h2 className="section-heading">报名与到场 · {entries.length}人</h2>
           <p className="muted">
             {state === "upcoming"
-              ? `${a.date} ${a.time}开始后可点名和确认结束。`
+              ? `${a.date} ${a.time}开始后可确认到场。`
               : "请核对实际到场情况。"}
           </p>
           {entries.length ? (
             entries.map(([id, r]) => (
               <section className="private-person" key={id}>
-                <h3>{residentName(id)}</h3>
+                <div className="attendee-info"><h3>{residentName(id)}{db.attendeePhones?.[id] && <span className="attendee-phone"> · {db.attendeePhones[id]}</span>}</h3>
                 <p className="muted">
                   {r.meeting === "destination"
                     ? `${a.arrival} · ${a.destination}`
                     : `${a.time} · ${a.place}`}
                 </p>
-                <p className="record-status">
+                {r.attendance !== "pending" && <p className="record-status">
                   {
                     {
-                      pending: "待核对",
+                      pending: "",
                       present: "已到场",
                       absent: "未到场",
                       unavailable: "已告知今天来不了",
                     }[r.attendance]
                   }
-                </p>
+                </p>}
+                </div>
                 {state === "started" ? (
                   <div className="actions">
                     <button
@@ -85,7 +81,9 @@ function Management({ activity: a }: { activity: Activity }) {
                     >
                       {r.attendance === "present"
                         ? "撤回到场标记"
-                        : "确认已到场"}
+                        : r.attendance === "unavailable"
+                          ? "实际已到场"
+                          : "确认已到场"}
                     </button>
                   </div>
                 ) : null}
@@ -96,11 +94,7 @@ function Management({ activity: a }: { activity: Activity }) {
               还没有人报名。
             </p>
           )}
-          {a.changes.map((c, i) => (
-            <p className="notice" key={i}>
-              {c}
-            </p>
-          ))}
+          <PlanChanges changes={a.changes} />
           <div className="actions">
             {state === "upcoming" ? (
               <>
@@ -126,79 +120,15 @@ function Management({ activity: a }: { activity: Activity }) {
                 </button>
               </>
             ) : null}
-            <button
-              className="btn"
-              disabled={state !== "started" || action.blocked}
-              onClick={() => {
-                action.clear();
-                setModal("finish");
-              }}
-            >
-              {state === "ended" || state === "not-held"
-                ? "本场结果已保存"
-                : "确认本场结束"}
-            </button>
           </div>
         </div>
         {modal ? (
           <Modal
-            title={
-              modal === "finish"
-                ? "确认本场结束"
-                : modal === "cancel"
-                  ? "取消本场活动"
-                  : "调整这次的安排"
-            }
+            title={modal === "cancel" ? "取消本场活动" : "调整这次的安排"}
             busy={action.working}
             close={() => setModal(null)}
           >
-            {modal === "finish" ? (
-              <>
-                <p>结束后不能再修改本场点名，请先核对结果。</p>
-                <label className="choice">
-                  <input
-                    type="checkbox"
-                    name="held"
-                    disabled={action.working}
-                    checked={held}
-                    onChange={(e) => setHeld(e.target.checked)}
-                  />
-                  <span>这场活动实际举办了</span>
-                </label>
-                {held ? (
-                  <label className="choice">
-                    <input
-                      type="checkbox"
-                      name="checked"
-                      disabled={action.working}
-                      checked={checked}
-                      onChange={(e) => setChecked(e.target.checked)}
-                    />
-                    <span>
-                      已核对完整名单，其他未告知、未点名的居民记为未到场
-                    </span>
-                  </label>
-                ) : (
-                  <p className="notice">
-                    本场将记为「未举办」，不会把居民记为未到场。
-                  </p>
-                )}
-                {action.feedback}
-                <button
-                  disabled={action.blocked}
-                  className="btn"
-                  onClick={() =>
-                    action.run(
-                      (s) => finishActivity(s, a.id, held, checked),
-                      "本场已结束，参加结果已保存。",
-                      () => setModal(null),
-                    )
-                  }
-                >
-                  {action.working ? "正在保存…" : "确认结束并保存结果"}
-                </button>
-              </>
-            ) : modal === "reschedule" ? (
+            {modal === "reschedule" ? (
               <ScheduleForm
                 activity={a}
                 busy={action.working}

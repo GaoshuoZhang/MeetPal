@@ -6,7 +6,7 @@ import { statusLabel } from "../data/domain";
 import { residentName } from "../data/store";
 import { distanceLabel, type Invitation } from "../data/discovery";
 import type { Activity, Team } from "../data/types";
-import { AppLink, SharedImage } from "./transitions";
+import { AppLink, SharedImage, CoverTransition, invitationName, InvitationTitle, InvitationText, InvitationBadge, InvitationPanel, InvitationPanelContent } from "./transitions";
 import { meetingDetails, registrationLabel } from "../data/presentation";
 
 export function DateCard({ invitation }: { invitation: Invitation }) {
@@ -15,6 +15,7 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
   const isTeam = invitation.kind === "team",
     team = isTeam ? invitation.item : undefined,
     activity = !isTeam ? invitation.item : undefined;
+  const resource = `/${isTeam ? "teams" : "activities"}/${item.id}`;
   const dateParts = dateLabel(date).split(" ");
   const joined = team?.members[db.identity],
     registered = activity?.registrations[db.identity];
@@ -36,48 +37,53 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
     return city ? `${city} · ${name}` : name;
   };
   return (
-    <ViewTransition update="auto" default="none">
+    <ViewTransition name={invitationName(`/${isTeam ? "teams" : "activities"}/${item.id}`)} share="invitation-sheet" default="none">
       <AppLink
+        invitation
         to={`/${isTeam ? "teams" : "activities"}/${item.id}`}
         className={`invitation date-invitation${corner ? " has-corner" : ""}`}
         aria-label={`查看${item.title}`}
         aria-describedby={`schedule-${item.id}`}
       >
         {corner && (
-          <span className={`card-corner ${corner}`}>
+          <InvitationBadge resource={resource}><span className={`card-corner ${corner}`}>
             <span>{registered ? "已报名" : "已满员"}</span>
-          </span>
+          </span></InvitationBadge>
         )}
         <span className="sr-only" id={`schedule-${item.id}`}>
           {dateLabel(date)} {destination ? activity?.arrival : item.time}，
           {placeLabel(destination ? activity!.destination! : item.place)}
         </span>
-        <span className="date-index">
-          <span>{Number(date.slice(5, 7))}月</span>
-          <b className="date-number">{Number(date.slice(8, 10))}</b>
-          <span>{dateParts[1]}</span>
+        <InvitationPanelContent resource={resource}><span className="date-index">
+          <InvitationPanel resource={resource} rail />
+          <InvitationText resource={resource} part="month"><span className="date-month">{Number(date.slice(5, 7))}月</span></InvitationText>
+          <InvitationText resource={resource} part="day"><b className="date-number">{Number(date.slice(8, 10))}</b></InvitationText>
+          <InvitationText resource={resource} part="weekday"><span className="date-weekday">{dateParts[1]}</span></InvitationText>
           <span className="date-countdown">{daysUntil(date, db.now)}</span>
-        </span>
+        </span></InvitationPanelContent>
         <div className="date-card-body">
+          <div className="feed-cover-row"><div>
           <div className="date-card-heading">
-            <span className="date-kind">
+            <InvitationText resource={resource} part="kind"><span className="date-kind">
               {isTeam
-                ? "小队 · 长期计划"
+                ? `小队 · ${{ daily: "每天", weekly: "每周", monthly: "每月" }[team!.cycle.kind]}`
                 : activity?.destination
-                  ? "单次活动 · 出游"
-                  : "单次活动"}
+                  ? "活动 · 单次 · 出游"
+                  : "活动 · 单次"}
               {joined ? " · 已加入" : ""}
-            </span>
+            </span></InvitationText>
           </div>
-          <h2 className="card-title">{item.title}</h2>
-          <p className="indexed-time">
+          <InvitationText resource={resource} part="time"><p className="indexed-time">
             {destination ? activity?.arrival : item.time}
             {activity?.destination ? (
               <small>{destination ? "会合" : "出发"}</small>
             ) : null}
-          </p>
+          </p></InvitationText>
+          <InvitationTitle resource={`/${isTeam ? "teams" : "activities"}/${item.id}`}><h2 className="card-title">{item.title}</h2></InvitationTitle>
+          </div><CoverTransition resource={`/${isTeam ? "teams" : "activities"}/${item.id}`}><img className="feed-cover" src={item.cover || `/images/${item.art}.webp`} alt="" loading="lazy" /></CoverTransition></div>
           <p className="where">
-            {placeLabel(destination ? activity!.destination! : item.place)}
+            {db.discoveryFallback && (destination ? activity?.destinationLocation?.city : item.placeLocation?.city) ? <>{destination ? activity?.destinationLocation?.city : item.placeLocation?.city} · </> : null}
+            <InvitationText resource={resource} part={isTeam ? "place" : destination ? "place-destination" : "place-origin"}><span className="invitation-place-name">{destination ? activity!.destination! : item.place}</span></InvitationText>
           </p>
           {activity?.destination ? (
             <p className="indexed-meta">
@@ -88,13 +94,9 @@ export function DateCard({ invitation }: { invitation: Invitation }) {
           ) : null}
           <p className="indexed-meta">
             {team ? (
-              <>
-                {cycleLabel(team.cycle)}
-                <br />
-                按计划直接参加
-              </>
+              <InvitationText resource={resource} part="cycle"><span className="invitation-inline">{cycleLabel(team.cycle)}</span></InvitationText>
             ) : (
-              `${residentName(activity!.hostId)}发起${corner ? "" : ` · ${registrationLabel(activity!, db.now)}`}`
+              <><InvitationText resource={resource} part="host"><span className="invitation-inline">{residentName(activity!.hostId)}发起</span></InvitationText>{!corner && <> · <InvitationText resource={resource} part="capacity"><span className="invitation-inline">{registrationLabel(activity!, db.now)}</span></InvitationText></>}</>
             )}
           </p>
           <div className="card-foot">
@@ -128,12 +130,12 @@ export function TeamCard({ team }: { team: Team }) {
       aria-label={`查看${team.title}`}
       aria-describedby={`schedule-${team.id}`}
     >
-      <SharedImage
+      <CoverTransition resource={`/teams/${team.id}`}><SharedImage
         id={team.id}
         className="team-mini"
         src={team.cover || `/images/${team.art}.webp`}
         alt=""
-      />
+      /></CoverTransition>
       <p className="detail-tag">
         {team.hidden ? "已加入 · 暂停公开展示" : "已加入的小队"}
       </p>
@@ -173,7 +175,7 @@ export function RecordCard({ activity }: { activity: Activity }) {
           src={activity.cover || `/images/${activity.art}.webp`}
           alt=""
         />
-        {!activity.cover && <span className="art-label">示意图</span>}
+
       </div>
       <div className="card-copy">
         <p className="detail-tag">
@@ -194,7 +196,7 @@ export function RecordCard({ activity }: { activity: Activity }) {
           <span>
             {activity.durationHours
               ? `预计${activity.durationHours}小时`
-              : "单次活动"}
+              : "活动 · 单次"}
           </span>
           <span className="look">{host ? "本场管理" : "查看记录"}</span>
         </div>

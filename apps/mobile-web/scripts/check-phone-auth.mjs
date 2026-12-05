@@ -21,8 +21,8 @@ try {
   await fs.mkdir("artifacts/auth", { recursive: true });
   await p.screenshot({ path: "artifacts/auth/login.png" });
   await p
-    .getByRole("button", { name: /^陈(叔|大伯) · 演示$/, exact: true })
-    .click();
+    .getByRole("button", { name: /· 演示$/, exact: true })
+    .first().click();
   await p.getByRole("button", { name: "退出登录", exact: true }).waitFor();
   const headers = { "X-Meetpal-Request": "1" };
   const original = await (

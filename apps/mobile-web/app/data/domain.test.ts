@@ -1,6 +1,24 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { defaultRecordTab } from "./record-tabs.ts";
 import { createSeed, residents } from "../../tests/fixture.ts";
+
+test("record default tab compares absolute activity distance and favors hosted ties", () => {
+  const db = createSeed(), identity = "viewer";
+  const joined = { ...db.activities[0], hostId: "other", date: "2026-12-05", time: "11:30", registrations: { [identity]: { meeting: "origin" as const, attendance: "pending" as const } } };
+  const hosted = { ...joined, hostId: identity, time: "13:00" };
+  const now = "2026-12-05T12:00:00+08:00";
+  assert.equal(defaultRecordTab([joined, hosted], identity, now), "joined");
+  hosted.time = "12:10";
+  assert.equal(defaultRecordTab([joined, hosted], identity, now), "hosted");
+  hosted.time = "12:30";
+  assert.equal(defaultRecordTab([joined, hosted], identity, now), "hosted");
+  hosted.time = joined.time;
+  assert.equal(defaultRecordTab([joined, hosted], identity, now), "hosted");
+  assert.equal(defaultRecordTab([joined], identity, now), "joined");
+  assert.equal(defaultRecordTab([hosted], identity, now), "hosted");
+  assert.equal(defaultRecordTab([], identity, now), "hosted");
+});
 
 test("repeating an unchanged pending team edit creates only one proposal", () => {
   const db = createSeed(),
@@ -221,13 +239,13 @@ test("guest and non-host actions are guarded in the shared domain layer", () => 
   s.identity = "zhang";
   assert.throws(() => finishActivity(s, "walk", true, true), /发起人/);
 });
-test("duration is optional and never automatically ends an activity", () => {
+test("duration is optional and does not end an activity before midnight", () => {
   assert.equal(parseDuration(""), undefined);
   assert.equal(parseDuration("1.5"), 1.5);
   for (const input of ["0", "-1", "NaN", "Infinity"])
     assert.throws(() => parseDuration(input));
   const s = createSeed();
-  s.now = "2026-12-10T09:00:00+08:00";
+  s.now = `${s.activities[0].date}T23:59:59+08:00`;
   assert.equal(activityState(s.activities[0], s.now), "started");
 });
 test("attendance is unavailable before start and complete closure marks only unaccounted absences", () => {
@@ -255,6 +273,25 @@ test("incomplete attendance stays pending after closure", () => {
   finishActivity(s, a.id, true, false);
   assert.equal(a.registrations.li.attendance, "pending");
 });
+
+test("cannot attend notifies only the host once and host can confirm actual arrival", () => {
+  const s = createSeed(), a = s.activities[0];
+  register(s, a.id, "origin");
+  s.names = { ...s.names, zhang: "张叔" };
+  s.now = "2026-12-05T09:00:00+08:00";
+  s.notices = [];
+  cannotAttend(s, a.id);
+  cannotAttend(s, a.id);
+  assert.equal(s.notices.length, 1);
+  assert.equal(s.notices[0].userId, a.hostId);
+  assert.equal(s.notices[0].href, `/manage/activities/${a.id}`);
+  assert(s.notices[0].body.includes("张叔"));
+  assert(s.notices[0].body.includes(a.title));
+  assert.equal(s.notices[0].readAt, undefined);
+  s.identity = a.hostId;
+  markAttendance(s, a.id, "zhang", true);
+  assert.equal(a.registrations.zhang.attendance, "present");
+});
 test("reschedule updates personal meeting, preserves history and creates notices", () => {
   const s = createSeed(),
     a = s.activities[0];
@@ -271,7 +308,7 @@ test("publishing the same draft is idempotent and team creation automatically jo
       id: "draft-test",
       step: 4,
       kind: "team",
-      title: "新小队",
+      title: "周末新小队",
       description: "一起玩",
       place: "公共广场",
       time: "09:00",
@@ -332,4 +369,56 @@ test("last member leaving removes team, proposals and linked notices", () => {
   assert(!s.proposals.some(x => x.teamId === t.id));
   assert(!s.notices.some(x => x.href === `/teams/${t.id}`));
   assert.throws(() => joinTeam(s, t.id, true), /找不到/);
+});
+
+
+test("activities end at Shanghai midnight without changing attendance", async () => {
+  const { activityState, endPastActivities } = await import("@meetpal/domain");
+  const db = createSeed();
+  const a = db.activities[0];
+  a.date = "2026-12-05"; a.time = "23:59"; a.status = "open";
+  db.activities = [a];
+  db.now = "2026-12-05T15:59:59.999Z";
+  assert.equal(activityState(a, db.now), "started");
+  assert.equal(endPastActivities(db), 0);
+  const registrations = structuredClone(a.registrations), version = a.version;
+  db.now = "2026-12-05T16:00:00.000Z";
+  assert.equal(activityState(a, db.now), "ended");
+  assert.equal(endPastActivities(db), 1);
+  assert.equal(a.version, version + 1);
+  assert.deepEqual(a.registrations, registrations);
+  assert.equal(endPastActivities(db), 0);
+  a.status = "cancelled";
+  assert.equal(endPastActivities(db), 0);
+  assert.equal(a.status, "cancelled");
+  a.status = "open"; a.date = "2026-12-06";
+  assert.equal(endPastActivities(db), 0);
+});
+
+
+test("invitation names require four characters counting each Han character as two", async () => {
+ const {validInvitationTitle,validatePlan}=await import("@meetpal/domain");
+ for(const title of ["", "   ", "123", "a中", "茶", " 茶 "]) assert.equal(validInvitationTitle(title),false);
+ for(const title of ["喝茶", "散步", "abcd", "1234", "ab中", "喝茶A", " 喝茶 "]) assert.equal(validInvitationTitle(title),true);
+ const db=createSeed(); assert.throws(()=>validatePlan({...teamPlan(db.teams[0]), title:"茶"}),/2个汉字/);
+ assert.doesNotThrow(()=>validatePlan({...teamPlan(db.teams[0]), title:"喝茶"}));
+});
+test("upcoming meetings merge teams and personal activity meeting times", async () => {
+ const {upcomingMeetings}=await import("./upcoming.ts");
+ const db=createSeed(); db.now="2026-12-05T08:00:00+08:00";db.identity="viewer";
+ const a=db.activities[0];a.status="open";a.date="2026-12-05";a.time="07:00";a.destination="目的地";a.arrival="10:00";a.registrations={viewer:{meeting:"destination",attendance:"pending"}};
+ db.activities=[a]; const t=db.teams[0];t.members={viewer:db.now};t.cycle={kind:"daily",calendar:"solar",days:[]};t.time="09:00";db.teams=[t];
+ let items=upcomingMeetings(db);assert.deepEqual(items.map(x=>x.time),["09:00","10:00"]);assert.equal(items[1].place,"目的地");
+ a.registrations.viewer.attendance="unavailable";assert.equal(upcomingMeetings(db).length,1);
+ db.identity="";assert.deepEqual(upcomingMeetings(db),[]);
+});
+
+import { daysUntil } from "./calendar.ts";
+test("relative dates use tomorrow and the day after across month and year boundaries", () => {
+  const now="2026-12-31T15:59:00Z";
+  assert.equal(daysUntil("2026-12-31",now),"今天");
+  assert.equal(daysUntil("2027-01-01",now),"明天");
+  assert.equal(daysUntil("2027-01-02",now),"后天");
+  assert.equal(daysUntil("2027-01-03",now),"3天后");
+  assert.equal(daysUntil("2026-12-30",now),"1天前");
 });

@@ -46,11 +46,12 @@ try {
     .getByLabel("或者看看其他城市")
     .locator("option")
     .evaluateAll((nodes) => nodes.map((n) => n.value).filter(Boolean));
-  assert.deepEqual(options, ["海口市"]);
+  assert(options.includes("海口市"));
   assert.equal(
     await page.getByLabel("或者看看其他城市").inputValue(),
-    "海口市",
+    options[0],
   );
+  await page.getByLabel("或者看看其他城市").selectOption("海口市");
   let fail = true;
   await page.route("**/api/v1/snapshot", (route) => {
     if (route.request().postDataJSON().city === "海口市" && fail) {
@@ -74,9 +75,9 @@ try {
   );
   geo = {
     country_code: "CN",
-    city: "三亚市",
-    latitude: 18.25,
-    longitude: 109.5,
+    city: "北京市",
+    latitude: 39.9,
+    longitude: 116.4,
   };
   await page.reload();
   await page
@@ -94,10 +95,10 @@ try {
     );
   });
   await page.screenshot({
-    path: "artifacts/location/sanya-recommendations.png",
+    path: "artifacts/location/beijing-recommendations.png",
   });
   console.log(
-    "PASS empty Sanya city shows nearest recommendations, IP mode hides distances",
+    "PASS empty Beijing city shows nearest recommendations, IP mode hides distances",
   );
 } finally {
   await context.close();

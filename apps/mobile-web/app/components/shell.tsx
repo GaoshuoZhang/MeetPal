@@ -1,5 +1,8 @@
+import { AppLink, NavigationMotion, navigateAfterActions } from "./transitions";
+import { PullRefresh } from "./pull-refresh";
+import { UnreadBadge } from "./unread-badge";
+import { shakeInvalid } from "./field";
 import {
-  startTransition,
   addTransitionType,
   useEffect,
   useLayoutEffect,
@@ -37,6 +40,16 @@ function pageTitle(path: string) {
   return "页面";
 }
 export default function Shell() {
+  useEffect(() => {
+    const remind = (event: Event) => {
+      const target=event.target as HTMLElement;
+      requestAnimationFrame(()=>shakeInvalid(target.closest("form") || target.parentElement));
+    };
+    document.addEventListener("invalid",remind,true);
+    document.addEventListener("submit",remind,true);
+    return ()=>{document.removeEventListener("invalid",remind,true);document.removeEventListener("submit",remind,true);};
+  }, []);
+
   const location = useLocation(),
     navigate = useNavigate(),
     navigationType = useNavigationType();
@@ -48,6 +61,7 @@ export default function Shell() {
   );
   const home = location.pathname === "/",
     top = ["/", "/start", "/me"].includes(location.pathname);
+  useEffect(() => { if (["/", "/me"].includes(location.pathname)) void apiRepository.refreshInBackground(); }, [location.pathname]);
   const composing =
     /^\/start\/(team|activity)$/.test(location.pathname) ||
     location.pathname.endsWith("/edit");
@@ -78,7 +92,8 @@ export default function Shell() {
         ? "/start"
         : "/";
   function back() {
-    startTransition(() => {
+    void navigateAfterActions(() => {
+      addTransitionType("nav-back");
       if (window.history.state?.idx > 0) void navigate(-1);
       else {
         addTransitionType("nav-back");
@@ -101,7 +116,7 @@ export default function Shell() {
         style={{ viewTransitionName: "app-header" }}
       >
         {top ? (
-          <Link
+          <AppLink
             to="/"
             className="brand"
             aria-label={`${db.settings?.appName || "老友来"}首页`}
@@ -110,7 +125,7 @@ export default function Shell() {
             <span className="brand-name">
               {db.settings?.appName || "老友来"}
             </span>
-          </Link>
+          </AppLink>
         ) : (
           <button
             className="back"
@@ -123,7 +138,7 @@ export default function Shell() {
             </span>
           </button>
         )}
-        <HeaderControls hideCity={!home} />
+        <HeaderControls hideCity />
       </header>
       <main
         ref={content}
@@ -132,6 +147,7 @@ export default function Shell() {
         className="screen-content"
         onScroll={(e) => positions.set(location.key, e.currentTarget.scrollTop)}
       >
+        <PullRefresh key={location.pathname} target={content} enabled={home || location.pathname === "/me"}/>
         {apiRepository.warning && (
           <div className="sync-status">
             <Notice>{apiRepository.warning}</Notice>
@@ -155,12 +171,10 @@ export default function Shell() {
         {result?.key === location.key && (
           <div className="result-status">
             <Notice>{result.message}</Notice>
-            <button className="inline-control" onClick={() => setResult(null)}>
-              知道了
-            </button>
+
           </div>
         )}
-        <Outlet />
+        <NavigationMotion><Outlet /></NavigationMotion>
       </main>
       <div id="form-footer" />
       <nav
@@ -186,7 +200,7 @@ export default function Shell() {
               )
                 return;
               event.preventDefault();
-              startTransition(() => {
+              void navigateAfterActions(() => {
                 addTransitionType("lateral");
                 return navigate(to);
               });
@@ -194,7 +208,7 @@ export default function Shell() {
             className={selectedTab === to ? "active" : ""}
             to={to}
           >
-            <Icon name={icon as "activities" | "start" | "me"} />
+            <span className="tab-icon-wrap"><Icon name={icon as "activities" | "start" | "me"} filled={selectedTab === to} />{icon === "me" && <UnreadBadge />}</span>
             {label}
           </Link>
         ))}

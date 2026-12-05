@@ -1,3 +1,4 @@
+import { PlanChanges } from "../components/plan-changes";
 import { useState } from "react";
 import { ReasonForm } from "../components/management-forms";
 import { useParams } from "react-router";
@@ -8,7 +9,7 @@ import {
   feedback,
   statusLabel,
 } from "../data/domain";
-import { Art, Empty, Modal, useAction } from "../components/ui";
+import { Empty, Modal, useAction } from "../components/ui";
 import { AppLink, PageTransition } from "../components/transitions";
 import { ActivityDescription, MeetingInfo } from "../components/activity-info";
 
@@ -51,18 +52,15 @@ export default function Record() {
           : "本场发起人";
   return (
     <PageTransition>
-      <div>
-        <Art cover={a.cover} art={a.art} id={a.id} detail />
+      <div className="invitation-detail activity-record">
         <div className="detail-body">
           <p className="detail-tag">我的活动记录 · {statusLabel(a, db.now)}</p>
           <h1 className="detail-title">{a.title}</h1>
-          <MeetingInfo activity={a} meeting={r?.meeting} personal />
-          <p className="notice">
-            {activityState(a, db.now) === "upcoming"
-              ? "已报名。出发前请核对会合安排。"
-              : `参加结果：${result}`}
-          </p>
-          <ActivityDescription activity={a} />
+          {a.description && <p className="detail-desc detail-intro">{a.description}</p>}
+          <MeetingInfo activity={a} meeting={r?.meeting} showCover />
+          <PlanChanges changes={a.changes} />
+          {r?.attendance !== "pending" && <p className="record-status">{result}</p>}
+          <ActivityDescription activity={a} showDescription={false} showDestination={false} showChanges={false} />
           {!report && action.feedback}
           <div className="actions">
             {a.hostId === db.identity ? (
@@ -101,8 +99,8 @@ export default function Record() {
           {db.feedback
             .filter((f) => f.activityId === a.id && f.userId === db.identity)
             .map((f) => (
-              <p className="notice" key={f.id}>
-                反馈回执 {f.id.slice(0, 8)} ·{" "}
+              <section className="feedback-receipt" key={f.id}>
+                反馈 ·{" "}
                 {f.status === "resolved" ? "已回复" : "待核对"}
                 <br />
                 {f.reason}
@@ -112,12 +110,12 @@ export default function Record() {
                     回复：{f.response}
                   </>
                 )}
-              </p>
+              </section>
             ))}
         </div>
         {report ? (
           <Modal
-            title="请告诉我们遇到的情况"
+            title="遇到了什么问题"
             busy={action.working}
             close={() => setReport(false)}
           >
@@ -136,7 +134,7 @@ export default function Record() {
               }
             >
               <p className="muted">
-                回复会显示在“消息与反馈”。
+                回复会显示在“通知”。
               </p>
             </ReasonForm>
           </Modal>
