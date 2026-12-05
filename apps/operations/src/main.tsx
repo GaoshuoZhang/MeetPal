@@ -7,13 +7,13 @@ import Login from "./login";
 import "./styles.css";
 const Workbench = lazy(() => import("./workbench"));
 function App() {
-  const [authorized, setAuthorized] = useState<boolean>(),
+  const [authorized, setAuthorized] = useState<{ name: string } | false>(),
     [error, setError] = useState("");
   async function session() {
     setError("");
     try {
-      await api("/auth/session");
-      setAuthorized(true);
+      const user = await api<{name:string}>("/auth/session");
+      setAuthorized(user);
     } catch (e) {
       if (e instanceof ApiError && e.status === 401) setAuthorized(false);
       else setError((e as Error).message);
@@ -29,7 +29,7 @@ function App() {
         <Button onClick={() => void session()}>重新连接</Button>
       </main>
     );
-  if (authorized === false) return <Login done={() => setAuthorized(true)} />;
+  if (authorized === false) return <Login done={() => void session()} />;
   return (
     <Suspense
       fallback={
@@ -39,7 +39,7 @@ function App() {
       }
     >
       {authorized ? (
-        <Workbench onSignedOut={() => setAuthorized(false)} />
+        <Workbench initialSession={authorized} onSignedOut={() => setAuthorized(false)} />
       ) : (
         <main className="boot" role="status">
           正在确认登录状态…

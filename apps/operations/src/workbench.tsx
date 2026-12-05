@@ -1,6 +1,7 @@
-import { useEffect, useState, useDeferredValue } from "react";
-import ResidentDetail from "./resident-detail";
-import SystemSettings from "./settings";
+import { lazy, Suspense, useEffect, useState, useDeferredValue, useMemo, useRef } from "react";
+const ResidentDetail = lazy(() => import("./resident-detail"));
+const SystemSettings = lazy(() => import("./settings"));
+const ResourceDetail = lazy(() => import("./resource-detail"));
 import {
   Alert,
   Button,
@@ -103,12 +104,13 @@ const attendance: Record<string, string> = {
   unavailable: "已告知来不了",
 };
 export default function Workbench({
-  onSignedOut,
+  onSignedOut, initialSession,
 }: {
+  initialSession: {name:string};
   onSignedOut: () => void;
 }) {
   const [session, setSession] = useState<{ name: string } | null | undefined>(
-      undefined,
+      initialSession,
     ),
     [data, setData] = useState<State>(),
     [page, setPage] = useState<Section>("overview");
@@ -116,7 +118,17 @@ export default function Workbench({
     [error, setError] = useState(""),
     [message, setMessage] = useState(""),
     [search, setSearch] = useState(""),
-    [filter, setFilter] = useState("all");
+    [filter, setFilter] = useState("all"),
+    [city, setCity] = useState("all");
+  const refreshVersion = useRef(0);
+  const indexes = useMemo(() => {
+    const teams = new Map(data?.teams.map(t => [t.id, t]) || []);
+    const activities = new Map(data?.activities.map(a => [a.id, a]) || []);
+    const memberships = new Map<string, number>();
+    for(const t of teams.values()) for(const id of Object.keys(t.members)) memberships.set(id,(memberships.get(id)||0)+1);
+    const cities = [...new Set([...(data?.teams||[]),...(data?.activities||[])].map(r=>r.placeLocation?.city).filter((c): c is string=>!!c))].sort((a,b)=>a.localeCompare(b,"zh-CN"));
+    return {teams,activities,memberships,cities};
+  },[data]);
   const query = useDeferredValue(search.trim().toLowerCase());
   const [residentId, setResidentId] = useState<string>();
   const [detail, setDetail] = useState<Detail>(),
@@ -125,35 +137,34 @@ export default function Workbench({
     [saving, setSaving] = useState(false),
     [actionError, setActionError] = useState("");
   async function refresh() {
+    const request = ++refreshVersion.current;
     setLoading(true);
     setError("");
     try {
-      const [user, state] = await Promise.all([
-        api<{ name: string }>("/auth/session"),
-        api<State>("/state"),
-      ]);
-      setSession(user);
+      const state = await api<State>("/state");
+      if(request !== refreshVersion.current) return;
       setData(state);
     } catch (e) {
+      if(request !== refreshVersion.current) return;
       if (e instanceof ApiError && e.status === 401) {
         setSession(null);
         onSignedOut();
         setData(undefined);
       } else setError((e as Error).message);
     } finally {
-      setLoading(false);
+      if(request === refreshVersion.current) setLoading(false);
     }
   }
   useEffect(() => {
     void refresh();
+    return () => { refreshVersion.current++; };
   }, []);
   useEffect(() => {
-    setSearch("");
-    setFilter("all");
-    setMessage("");
-    setError("");
     document.title = `${sections.find((s) => s[0] === page)?.[1]} · 老友来运营后台`;
   }, [page]);
+  function selectPage(next: Section) {
+    setPage(next);setSearch("");setFilter("all");setCity("all");setMessage("");setError("");setDetail(undefined);
+  }
   const name = (id: string) => data?.names[id] || "未知用户";
   const match = (...values: unknown[]) =>
     !query ||
@@ -316,7 +327,7 @@ export default function Workbench({
   const proposalColumns: TableProps<Proposal>["columns"] = [
     {
       title: "所属小队",
-      render: (_, p) => data.teams.find((t) => t.id === p.teamId)?.title,
+      render: (_, p) => indexes.teams.get(p.teamId)?.title,
     },
     { title: "提议人", render: (_, p) => name(p.author) },
     {
@@ -370,7 +381,7 @@ export default function Workbench({
     { title: "加入时间", render: (_, u) => stamp(u.createdAt) },
     {
       title: "已加入小队",
-      render: (_, u) => data.teams.filter((t) => t.members[u.id]).length,
+      render: (_, u) => indexes.memberships.get(u.id) || 0,
     },
     {
       title: "状态",
@@ -402,10 +413,9 @@ export default function Workbench({
       title: "反馈内容",
       render: (_, f) => (
         <div className="feedback-copy">
-          <strong>
-            {data.activities.find((a) => a.id === f.activityId)?.title ||
-              "活动记录"}
-          </strong>
+          <Button type="link" disabled={!indexes.activities.has(f.activityId)} onClick={()=>setDetail({kind:"activity",value:indexes.activities.get(f.activityId)!})}>
+            {indexes.activities.get(f.activityId)?.title || "活动记录"}
+          </Button>
           <p>{f.data.reason}</p>
           {f.response && <p className="muted">回复：{f.response}</p>}
         </div>
@@ -441,8 +451,8 @@ export default function Workbench({
     {
       title: "关联对象",
       render: (_, a) =>
-        data.teams.find((t) => t.id === a.targetId)?.title ||
-        data.activities.find((t) => t.id === a.targetId)?.title ||
+        indexes.teams.get(a.targetId)?.title ||
+        indexes.activities.get(a.targetId)?.title ||
         data.names[a.targetId] ||
         a.targetId.slice(0, 12),
     },
@@ -465,8 +475,9 @@ export default function Workbench({
     loading,
     scroll: { x: 850 },
     pagination: {
-      pageSize: 8,
-      showSizeChanger: false,
+      defaultPageSize: 10,
+      showSizeChanger: true,
+      pageSizeOptions: [10, 20, 50],
       showTotal: (n: number) => `共 ${n} 条`,
     },
   };
@@ -494,7 +505,7 @@ export default function Workbench({
               </span>
             ),
           }))}
-          onClick={({ key }) => setPage(key as Section)}
+          onClick={({ key }) => selectPage(key as Section)}
         />
         <p className="sidebar-note">一起见面，好好相处。</p>
       </aside>
@@ -507,8 +518,10 @@ export default function Workbench({
               onClick={async () => {
                 try {
                   await api("/auth/logout", {});
+                  refreshVersion.current++;
                   setSession(null);
                   setData(undefined);
+                  onSignedOut();
                 } catch (e) {
                   setError((e as Error).message);
                 }
@@ -539,7 +552,7 @@ export default function Workbench({
             <Alert showIcon type="success" title={message} closable />
           )}
           {page === "settings" ? (
-            <SystemSettings />
+            <Suspense fallback={<p role="status">正在加载系统配置…</p>}><SystemSettings /></Suspense>
           ) : page === "overview" ? (
             <>
               <div className="stats">
@@ -569,7 +582,7 @@ export default function Workbench({
                 <Card
                   title="最近的活动"
                   extra={
-                    <Button type="link" onClick={() => setPage("activities")}>
+                    <Button type="link" onClick={() => selectPage("activities")}>
                       全部活动
                     </Button>
                   }
@@ -604,7 +617,7 @@ export default function Workbench({
                           ? `${pending}条反馈等待核对，回复后会通知居民。`
                           : "目前没有待处理反馈。"}
                       </p>
-                      <Button onClick={() => setPage("feedback")}>
+                      <Button onClick={() => selectPage("feedback")}>
                         查看居民反馈
                       </Button>
                     </div>
@@ -620,7 +633,7 @@ export default function Workbench({
                         }
                         项小队提议正在等待成员表态。
                       </p>
-                      <Button onClick={() => setPage("proposals")}>
+                      <Button onClick={() => selectPage("proposals")}>
                         查看小队提议
                       </Button>
                     </div>
@@ -639,6 +652,7 @@ export default function Workbench({
                   onChange={(e) => setSearch(e.target.value)}
                   style={{ maxWidth: 320 }}
                 />
+                {["activities", "teams"].includes(page) && <Select aria-label="筛选城市" value={city} onChange={setCity} style={{width:160}} options={[{value:"all",label:"全部城市"},...indexes.cities.map(c=>({value:c,label:c}))]}/>}
                 {[
                   "activities",
                   "teams",
@@ -671,6 +685,8 @@ export default function Workbench({
                                 { value: "upcoming", label: "尚未开始" },
                                 { value: "started", label: "已开始" },
                                 { value: "ended", label: "已结束" },
+                                { value: "cancelled", label: "已取消" },
+                                { value: "not-held", label: "未举行" },
                                 { value: "hidden", label: "暂停展示" },
                               ]
                             : [
@@ -685,10 +701,12 @@ export default function Workbench({
               {page === "teams" && (
                 <Table<Team>
                   {...tableProps}
+                  key={`${page}:${query}:${filter}:${city}`}
                   columns={teamColumns}
                   dataSource={data.teams.filter(
                     (t) =>
-                      match(t.title, t.place) &&
+                      match(t.title, t.place, t.id, t.placeLocation?.address) &&
+                      (city === "all" || t.placeLocation?.city === city) &&
                       (filter === "all" ||
                         (filter === "hidden" ? t.hidden : !t.hidden)),
                   )}
@@ -697,10 +715,12 @@ export default function Workbench({
               {page === "activities" && (
                 <Table<Activity>
                   {...tableProps}
+                  key={`${page}:${query}:${filter}:${city}`}
                   columns={activityColumns}
                   dataSource={data.activities.filter(
                     (a) =>
-                      match(a.title, name(a.hostId), a.place) &&
+                      match(a.title, name(a.hostId), a.place, a.id, a.placeLocation?.address) &&
+                      (city === "all" || a.placeLocation?.city === city) &&
                       (filter === "all" ||
                         (filter === "hidden"
                           ? a.hidden
@@ -711,11 +731,12 @@ export default function Workbench({
               {page === "proposals" && (
                 <Table<Proposal>
                   {...tableProps}
+                  key={`${page}:${query}:${filter}:${city}`}
                   columns={proposalColumns}
                   dataSource={data.proposals.filter(
                     (p) =>
                       match(
-                        data.teams.find((t) => t.id === p.teamId)?.title,
+                        indexes.teams.get(p.teamId)?.title,
                         name(p.author),
                       ) &&
                       (filter === "all" || p.status === filter),
@@ -725,10 +746,11 @@ export default function Workbench({
               {page === "users" && (
                 <Table<Resident>
                   {...tableProps}
+                  key={`${page}:${query}:${filter}:${city}`}
                   columns={userColumns}
                   dataSource={data.users.filter(
                     (u) =>
-                      match(u.name, u.username) &&
+                      match(u.name, u.username, u.phoneMasked, u.id) &&
                       (filter === "all" ||
                         (filter === "hidden" ? u.disabled : !u.disabled)),
                   )}
@@ -737,6 +759,7 @@ export default function Workbench({
               {page === "feedback" && (
                 <Table<Ticket>
                   {...tableProps}
+                  key={`${page}:${query}:${filter}:${city}`}
                   columns={feedbackColumns}
                   dataSource={data.feedback.filter(
                     (f) =>
@@ -747,9 +770,10 @@ export default function Workbench({
               )}
               {page === "audit" && (
                 <>
-                  <p className="muted">最近200条操作记录</p>
+                  <p className="muted">最近 200 条操作记录，可搜索操作人、操作名称或对象编号。</p>
                   <Table<Audit>
                     {...tableProps}
+                    key={`${page}:${query}`}
                     columns={auditColumns}
                     dataSource={data.audit.filter((a) =>
                       match(name(a.actorId), actions[a.action], a.targetId),
@@ -765,12 +789,12 @@ export default function Workbench({
         </Layout.Content>
       </Layout>
       {residentId && (
-        <ResidentDetail
+        <Suspense fallback={<p role="status">正在加载居民资料…</p>}><ResidentDetail
           key={residentId}
           id={residentId}
           close={() => setResidentId(undefined)}
           onUpdated={() => void refresh()}
-        />
+        /></Suspense>
       )}
       <Modal
         open={!!action}
@@ -806,8 +830,8 @@ export default function Workbench({
           {action?.action === "resolveFeedback"
             ? "说明核对结果和后续安排，居民会收到这条回复。"
             : action?.action === "userStatus"
-              ? "暂停后，该居民不能登录、报名或发起邀约，已有活动与记录保留。"
-              : "暂停后从发现列表移除，已加入或报名的居民仍能查看自己的记录。"}
+              ? action.disabled ? "暂停后，该居民不能登录、报名或发起邀约，已有活动与记录保留。" : "恢复后，该居民可以重新登录和参与邀约。"
+              : action?.hidden ? "暂停后从发现列表移除，已加入或报名的居民仍能查看自己的记录。" : "恢复后，符合发现条件的邀约会重新显示。"}
         </p>
         <label htmlFor="handling-note">
           {action?.action === "resolveFeedback" ? "回复内容" : "处理原因"}
@@ -825,6 +849,7 @@ export default function Workbench({
 
       <Modal
         open={!!detail}
+        destroyOnHidden
         title={
           detail?.kind === "team"
             ? detail.value.title
@@ -838,114 +863,7 @@ export default function Workbench({
         footer={<Button onClick={() => setDetail(undefined)}>关闭</Button>}
         onCancel={() => setDetail(undefined)}
       >
-        {detail?.kind === "team" && (
-          <>
-            <Descriptions
-              column={1}
-              bordered
-              items={[
-                {
-                  key: "cycle",
-                  label: "见面周期",
-                  children: cycleLabel(detail.value.cycle),
-                },
-                { key: "time", label: "开始时间", children: detail.value.time },
-                { key: "place", label: "地点", children: detail.value.place },
-                {
-                  key: "intro",
-                  label: "介绍",
-                  children: detail.value.description,
-                },
-                {
-                  key: "creator",
-                  label: "最初发起人",
-                  children: name(detail.value.creatorId || ""),
-                },
-              ]}
-            />
-            <h3>成员与编辑资格</h3>
-            <Table
-              rowKey="id"
-              size="small"
-              dataSource={Object.entries(detail.value.members).map(
-                ([id, joinedAt]) => ({ id, joinedAt }),
-              )}
-              columns={[
-                { title: "成员", render: (_, m) => name(m.id) },
-                { title: "加入时间", render: (_, m) => stamp(m.joinedAt) },
-                {
-                  title: "编辑资格",
-                  render: (_, m) =>
-                    Date.parse(data.now) - Date.parse(m.joinedAt) >=
-                    7 * 86400000
-                      ? "已满一周"
-                      : "尚未满一周",
-                },
-              ]}
-              pagination={{ pageSize: 6 }}
-            />
-          </>
-        )}
-        {detail?.kind === "activity" && (
-          <>
-            <Descriptions
-              column={1}
-              bordered
-              items={[
-                {
-                  key: "host",
-                  label: "发起人",
-                  children: name(detail.value.hostId),
-                },
-                {
-                  key: "start",
-                  label: "开始时间",
-                  children: `${detail.value.date} ${detail.value.time}`,
-                },
-                {
-                  key: "duration",
-                  label: "预计时长",
-                  children: detail.value.durationHours
-                    ? `${detail.value.durationHours}小时`
-                    : "未填写",
-                },
-                {
-                  key: "place",
-                  label: "集合地点",
-                  children: detail.value.place,
-                },
-                {
-                  key: "destination",
-                  label: "目的地",
-                  children: detail.value.destination || "原地活动",
-                },
-                {
-                  key: "status",
-                  label: "活动状态",
-                  children: statusLabel(detail.value, data.now),
-                },
-              ]}
-            />
-            <h3>报名与到场记录</h3>
-            <Table
-              rowKey="id"
-              size="small"
-              dataSource={Object.entries(detail.value.registrations).map(
-                ([id, r]) => ({ id, ...r }),
-              )}
-              columns={[
-                { title: "居民", render: (_, r) => name(r.id) },
-                {
-                  title: "集合点",
-                  render: (_, r) =>
-                    r.meeting === "origin" ? "出发点" : "目的地",
-                },
-                { title: "到场", render: (_, r) => attendance[r.attendance] },
-              ]}
-              pagination={{ pageSize: 6 }}
-            />
-          </>
-        )}
+        {(detail?.kind === "team" || detail?.kind === "activity") && <Suspense fallback={<p role="status">正在加载邀约详情…</p>}><ResourceDetail key={detail.value.id} resource={detail.value} kind={detail.kind} now={data.now} name={name} openResident={setResidentId}/></Suspense>}
         {detail?.kind === "proposal" && (
           <>
             <p>

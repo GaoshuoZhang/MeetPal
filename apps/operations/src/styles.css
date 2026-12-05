@@ -409,3 +409,8 @@ h3 {
 .settings-map {
   grid-area: map;
 }
+
+.resource-detail { display: grid; gap: 20px; }
+.resource-detail .ant-descriptions-item-content { overflow-wrap: anywhere; }
+.resource-detail p:last-child { margin-bottom: 0; }
+.preserve-lines { white-space: pre-wrap; }
