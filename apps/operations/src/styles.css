@@ -1,0 +1,335 @@
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  font-family: Inter, "PingFang SC", "Microsoft YaHei", sans-serif;
+  color: #24201c;
+}
+h1,
+h2,
+h3,
+p {
+  margin-top: 0;
+}
+h1 {
+  font-size: 30px;
+  line-height: 1.3;
+  margin-bottom: 12px;
+  letter-spacing: -0.7px;
+}
+h3 {
+  font-size: 16px;
+}
+.workspace {
+  min-height: 100vh;
+}
+.sidebar {
+  width: 224px;
+  flex-shrink: 0;
+  background: #fff;
+  border-right: 1px solid #ebe6df;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+.ops-brand {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 30px 24px;
+}
+.ops-brand strong {
+  font-size: 22px;
+}
+.ops-brand small {
+  display: block;
+  font-size: 12px;
+  color: #776d63;
+  margin-top: 3px;
+}
+.brand-mark {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border: 1px solid #a94718;
+  border-radius: 12px;
+  color: #a94718;
+  font-family: serif;
+  font-size: 26px;
+}
+.sidebar .ant-menu {
+  border-inline-end: 0;
+  padding: 8px 12px;
+}
+.sidebar .ant-menu-item {
+  margin-bottom: 8px;
+}
+.sidebar-note {
+  margin: auto 24px 24px;
+  font-size: 12px;
+  color: #7d746b;
+}
+.pending-badge {
+  float: right;
+  background: #fff0e6;
+  color: #a94718;
+  padding: 0 8px;
+  line-height: 22px;
+  margin-top: 9px;
+  border-radius: 5px;
+}
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 72px;
+  padding: 16px 32px;
+  background: #fff;
+  border-bottom: 1px solid #ebe6df;
+  color: #6a6259;
+}
+.content {
+  padding: 32px;
+  min-width: 0;
+}
+.page-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+  margin-bottom: 28px;
+}
+.eyebrow {
+  font-size: 12px;
+  color: #8b6049;
+  letter-spacing: 1px;
+  margin-bottom: 14px;
+}
+.muted {
+  color: #726b63;
+  line-height: 1.65;
+}
+.page-heading .muted {
+  margin-bottom: 0;
+}
+.stats {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 20px;
+  margin-bottom: 24px;
+}
+.stats .muted {
+  font-size: 12px;
+  margin: 10px 0 0;
+}
+.stats .ant-statistic-content {
+  font-size: 32px;
+}
+.overview-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 24px;
+}
+.todo {
+  display: flex;
+  gap: 16px;
+  padding: 12px 0 24px;
+}
+.todo + .todo {
+  border-top: 1px solid #eee5dc;
+  padding-top: 28px;
+}
+.todo > span {
+  color: #a94718;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.todo p {
+  line-height: 1.8;
+}
+.table-toolbar {
+  display: flex;
+  gap: 12px;
+  justify-content: flex-start;
+  margin-bottom: 24px;
+  flex-wrap: wrap;
+}
+.page-footer {
+  font-size: 12px;
+  color: #92887c;
+  text-align: center;
+  padding: 32px 0 0;
+}
+.content > .ant-alert {
+  margin-bottom: 20px;
+}
+.ant-btn-link {
+  height: auto;
+  white-space: normal;
+  text-align: left;
+  padding: 0;
+}
+.feedback-copy {
+  max-width: 440px;
+}
+.feedback-copy p {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin: 8px 0;
+}
+.coordinate-fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+.ant-modal .ant-alert {
+  margin-top: 20px;
+}
+.ant-modal label {
+  display: block;
+  margin-bottom: 8px;
+}
+.ant-modal .ant-descriptions {
+  margin: 20px 0;
+}
+.login {
+  min-height: 100vh;
+  display: grid;
+  grid-template-columns: 1fr 430px;
+  align-items: center;
+  gap: 120px;
+  max-width: 1150px;
+  margin: auto;
+  padding: 64px 40px;
+}
+.login-story > .brand-mark {
+  margin-bottom: 32px;
+}
+.login-story > span {
+  font-size: 13px;
+  letter-spacing: 3px;
+  color: #885d46;
+}
+.login-story h1 {
+  font-size: 48px;
+  line-height: 1.55;
+  margin: 28px 0;
+}
+.login-story > p {
+  color: #7e766b;
+}
+.login-card h2 {
+  font-size: 24px;
+  margin: 8px 0 12px;
+}
+.login-card .ant-btn-primary {
+  margin-top: 20px;
+}
+.login-card .ant-alert {
+  margin-top: 16px;
+}
+.boot {
+  max-width: 580px;
+  margin: 20vh auto;
+  padding: 24px;
+}
+.boot .ant-btn {
+  margin-top: 20px;
+}
+@media (max-width: 1200px) {
+  .content {
+    padding: 24px;
+  }
+  .overview-grid {
+    grid-template-columns: 1fr;
+  }
+  .stats {
+    gap: 12px;
+  }
+  .login {
+    gap: 48px;
+  }
+  .login-story h1 {
+    font-size: 38px;
+  }
+}
+@media (max-width: 760px) {
+  .ant-layout.workspace {
+    flex-direction: column;
+  }
+  .sidebar {
+    width: 100%;
+    height: auto;
+    position: static;
+  }
+  .ops-brand {
+    padding: 16px 20px;
+  }
+  .sidebar-note {
+    display: none;
+  }
+  .sidebar .ant-menu {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    padding: 0 8px;
+  }
+  .sidebar .ant-menu-item {
+    padding-inline: 8px !important;
+    text-align: center;
+    font-size: 13px;
+    width: auto;
+    margin: 2px;
+  }
+  .pending-badge {
+    display: none;
+  }
+  .topbar {
+    padding: 14px 20px;
+    font-size: 12px;
+  }
+  .content {
+    padding: 20px 16px;
+  }
+  .page-heading {
+    gap: 12px;
+  }
+  .page-heading h1 {
+    font-size: 25px;
+  }
+  .stats {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .overview-grid {
+    gap: 16px;
+  }
+  .login {
+    grid-template-columns: 1fr;
+    gap: 24px;
+    padding: 24px;
+    max-width: 480px;
+  }
+  .login-story h1 {
+    font-size: 28px;
+    line-height: 1.4;
+    margin: 16px 0;
+  }
+  .login-story h1 br {
+    display: none;
+  }
+  .login-story > .brand-mark {
+    margin-bottom: 16px;
+  }
+  .coordinate-fields {
+    grid-template-columns: 1fr;
+  }
+  .table-toolbar > input {
+    width: 100%;
+  }
+  .ant-card .ant-card-body {
+    padding: 20px;
+  }
+}

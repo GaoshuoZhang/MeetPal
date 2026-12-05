@@ -1,0 +1,104 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+const b = await chromium.launch({ channel: "chrome", headless: true });
+try {
+  const c = await b.newContext();
+  let city = "海口市",
+    lookups = 0,
+    hold = false,
+    release;
+  let started;
+  await c.route("https://ipwho.is/**", async (r) => {
+    lookups++;
+    const result = city;
+    if (hold) {
+      started?.();
+      await new Promise((resolve) => {
+        release = resolve;
+      });
+    }
+    await r.fulfill({
+      json: {
+        success: true,
+        country_code: "CN",
+        city: result,
+        latitude: 20.04,
+        longitude: 110.32,
+      },
+    });
+  });
+  await c.route("https://api.bigdatacloud.net/**", (r) => r.abort());
+  const p = await c.newPage();
+  p.setDefaultTimeout(8000);
+  await p.goto("http://127.0.0.1:4311/");
+  await p.locator(".city-name").getByText("海口市", { exact: true }).waitFor();
+  let before = lookups;
+  city = "三亚市";
+  await p.evaluate(() => {
+    window.dispatchEvent(new Event("focus"));
+    document.dispatchEvent(new Event("visibilitychange"));
+    window.dispatchEvent(new Event("focus"));
+  });
+  await p.locator(".city-name").getByText("三亚市", { exact: true }).waitFor();
+  assert.equal(lookups, before + 1);
+  console.log("PASS returning refreshes location and coalesces resume events");
+  hold = true;
+  city = "北京市";
+  const lookupStarted = new Promise((resolve) => (started = resolve));
+  await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await lookupStarted;
+  await p.locator(".city-trigger").click();
+  await p.getByLabel("选择城市").selectOption("海口市");
+  await p.getByRole("button", { name: "查看这个城市", exact: true }).click();
+  await p.getByRole("dialog").waitFor({ state: "detached" });
+  release();
+  hold = false;
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator(".city-name").innerText(), "海口市");
+  before = lookups;
+  await p.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await p.waitForTimeout(300);
+  assert.equal(lookups, before);
+  assert.equal(await p.locator(".city-name").innerText(), "海口市");
+  console.log(
+    "PASS explicit city wins pending auto-location; later return preserves manual choice",
+  );
+  await c.close();
+  const gps = await b.newContext({
+    permissions: ["geolocation"],
+    geolocation: { latitude: 20.04, longitude: 110.32 },
+  });
+  await gps.route("https://ipwho.is/**", (route) => route.abort());
+  await gps.route("https://api.bigdatacloud.net/**", (route) => {
+    const latitude = Number(
+      new URL(route.request().url()).searchParams.get("latitude"),
+    );
+    return route.fulfill({
+      json: { countryCode: "CN", city: latitude > 30 ? "上海市" : "海口市" },
+    });
+  });
+  const moved = await gps.newPage();
+  moved.setDefaultTimeout(8000);
+  let latest;
+  moved.on("request", (req) => {
+    if (req.url().endsWith("/snapshot")) latest = req.postDataJSON();
+  });
+  await moved.goto("http://127.0.0.1:4311/");
+  await moved
+    .locator(".city-name")
+    .getByText("海口市", { exact: true })
+    .waitFor();
+  await gps.setGeolocation({ latitude: 31.23, longitude: 121.47 });
+  await moved.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await moved
+    .locator(".city-name")
+    .getByText("上海市", { exact: true })
+    .waitFor();
+  assert.deepEqual(latest.coordinates, { latitude: 31.23, longitude: 121.47 });
+  console.log(
+    "PASS GPS resume sends fresh device coordinates after moving cities",
+  );
+  await gps.close();
+} finally {
+  await b.close();
+}

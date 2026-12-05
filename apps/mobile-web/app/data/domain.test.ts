@@ -1,0 +1,261 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createSeed } from "../../tests/fixture.ts";
+
+test("repeating an unchanged pending team edit creates only one proposal", () => {
+  const db = createSeed(),
+    team = db.teams.find((t) => t.id === "fishing")!;
+  const plan = { ...teamPlan(team), title: "周末钓鱼小队" };
+  editTeam(db, team.id, plan, team.version);
+  editTeam(db, team.id, plan, team.version);
+  assert.equal(
+    db.proposals.filter(
+      (p) =>
+        p.teamId === team.id &&
+        p.author === db.identity &&
+        p.after.title === plan.title,
+    ).length,
+    1,
+  );
+});
+import { nextDates, localDate, timestamp } from "./calendar.ts";
+import {
+  activityState,
+  cancelRegistration,
+  cannotAttend,
+  editTeam,
+  eligible,
+  finishActivity,
+  joinTeam,
+  markAttendance,
+  parseDuration,
+  publish,
+  records,
+  register,
+  reschedule,
+  teamPlan,
+  vote,
+  voteReason,
+} from "@meetpal/domain";
+import type { Draft } from "./types.ts";
+
+test("calendar uses Shanghai dates and skips nonexistent Gregorian dates", () => {
+  assert.equal(localDate("2026-12-04T17:00:00Z"), "2026-12-05");
+  assert.deepEqual(
+    nextDates(
+      { kind: "monthly", calendar: "solar", days: [31] },
+      "09:00",
+      "2026-01-30T00:00:00+08:00",
+      3,
+    ),
+    ["2026-01-31", "2026-03-31", "2026-05-31"],
+  );
+  assert.deepEqual(
+    nextDates(
+      { kind: "weekly", calendar: "solar", days: [2, 6, 6] },
+      "08:30",
+      "2026-12-05T08:31:00+08:00",
+      2,
+    ),
+    ["2026-12-08", "2026-12-12"],
+  );
+});
+test("lunar dates include leap months and only real day 30s", () => {
+  assert.deepEqual(
+    nextDates(
+      { kind: "monthly", calendar: "lunar", days: [1] },
+      "09:00",
+      "2023-02-19T00:00:00+08:00",
+      3,
+    ),
+    ["2023-02-20", "2023-03-22", "2023-04-20"],
+  );
+  const days = nextDates(
+    { kind: "monthly", calendar: "lunar", days: [30] },
+    "09:00",
+    "2023-03-22T00:00:00+08:00",
+    2,
+  );
+  assert.deepEqual(days, ["2023-06-17", "2023-07-17"]);
+});
+test("seven day boundary is exact and leaving/rejoining resets it", () => {
+  const s = createSeed(),
+    t = s.teams[1];
+  t.members.zhang = "2026-11-28T07:00:00+08:00";
+  assert.equal(eligible(t, "zhang", "2026-12-05T06:59:00+08:00"), false);
+  assert.equal(eligible(t, "zhang", s.now), true);
+  joinTeam(s, t.id, false);
+  joinTeam(s, t.id, true);
+  assert.equal(eligible(t, "zhang", s.now), false);
+});
+test("three member edits apply immediately; stale versions reject", () => {
+  const s = createSeed(),
+    t = s.teams.find((t) => t.id === "morning")!;
+  assert.equal(
+    editTeam(s, t.id, { ...teamPlan(t), time: "08:00" }, 1),
+    "updated",
+  );
+  assert.equal(t.time, "08:00");
+  assert.throws(
+    () => editTeam(s, t.id, { ...teamPlan(t), time: "08:30" }, 1),
+    /刚刚更新/,
+  );
+});
+test("four member threshold is one; candidate eligibility is evaluated at vote time", () => {
+  const s = createSeed(),
+    t = s.teams.find((t) => t.id === "lunar")!;
+  editTeam(s, t.id, { ...teamPlan(t), time: "10:00" }, t.version);
+  const p = s.proposals[0];
+  assert.equal(p.threshold, 1);
+  assert.equal(t.time, "09:00");
+  s.identity = "newcomer";
+  assert.match(voteReason(s, p), /7天/);
+  s.now = "2026-12-11T07:00:00+08:00";
+  vote(s, p.id, "yes");
+  assert.equal(t.time, "10:00");
+  assert.equal(p.status, "approved");
+});
+test("15 member votes allow changing unsure, freeze at five and invalidate conflicting proposals", () => {
+  const s = createSeed(),
+    p = s.proposals[0],
+    t = s.teams[1];
+  editTeam(s, t.id, { ...teamPlan(t), time: "09:00" }, t.version);
+  const conflicting = s.proposals[0];
+  vote(s, p.id, "unsure");
+  assert.equal(p.status, "pending");
+  vote(s, p.id, "yes");
+  assert.equal(p.status, "approved");
+  assert.equal(t.time, "08:00");
+  assert.equal(conflicting.status, "stale");
+  assert.throws(() => vote(s, p.id, "no"), /已有结果/);
+});
+test("author and new members cannot vote, fixed threshold survives membership changes", () => {
+  const s = createSeed(),
+    p = s.proposals[0];
+  s.identity = "li";
+  assert.match(voteReason(s, p), /您的提议/);
+  s.identity = "newcomer";
+  joinTeam(s, p.teamId, true);
+  assert.match(voteReason(s, p), /提议发起后/);
+  assert.equal(p.threshold, 5);
+});
+test("last seat and duplicate registration cannot overbook", () => {
+  const s = createSeed(),
+    a = s.activities[0];
+  a.capacity = 6;
+  register(s, a.id, "origin");
+  register(s, a.id, "origin");
+  assert.equal(Object.keys(a.registrations).length, 6);
+  s.identity = "newcomer";
+  assert.throws(() => register(s, a.id, "origin"), /名额/);
+  s.identity = "zhang";
+  cancelRegistration(s, a.id);
+  assert.equal(Object.keys(a.registrations).length, 5);
+});
+test("meeting changes share capacity and are reflected in the personal registration", () => {
+  const s = createSeed(),
+    a = s.activities[1];
+  a.capacity = 7;
+  register(s, a.id, "origin");
+  register(s, a.id, "destination");
+  assert.equal(Object.keys(a.registrations).length, 7);
+  assert.equal(a.registrations.zhang.meeting, "destination");
+});
+test("guest and non-host actions are guarded in the shared domain layer", () => {
+  const s = createSeed();
+  s.identity = "";
+  assert.throws(() => joinTeam(s, "chess", true), /登录/);
+  s.identity = "zhang";
+  assert.throws(() => finishActivity(s, "walk", true, true), /发起人/);
+});
+test("duration is optional and never automatically ends an activity", () => {
+  assert.equal(parseDuration(""), undefined);
+  assert.equal(parseDuration("1.5"), 1.5);
+  for (const input of ["0", "-1", "NaN", "Infinity"])
+    assert.throws(() => parseDuration(input));
+  const s = createSeed();
+  s.now = "2026-12-10T09:00:00+08:00";
+  assert.equal(activityState(s.activities[0], s.now), "started");
+});
+test("attendance is unavailable before start and complete closure marks only unaccounted absences", () => {
+  const s = createSeed(),
+    a = s.activities[0];
+  register(s, a.id, "origin");
+  s.identity = "lin";
+  assert.throws(() => markAttendance(s, a.id, "zhang", true), /开始后/);
+  assert.throws(() => finishActivity(s, a.id, true, true), /开始后/);
+  s.now = "2026-12-05T09:00:00+08:00";
+  s.identity = "zhang";
+  cannotAttend(s, a.id);
+  s.identity = "lin";
+  markAttendance(s, a.id, "chen", true);
+  finishActivity(s, a.id, true, true);
+  assert.equal(a.registrations.chen.attendance, "present");
+  assert.equal(a.registrations.zhang.attendance, "unavailable");
+  assert.equal(a.registrations.li.attendance, "absent");
+});
+test("incomplete attendance stays pending after closure", () => {
+  const s = createSeed(),
+    a = s.activities[0];
+  s.identity = "lin";
+  s.now = "2026-12-05T10:00:00+08:00";
+  finishActivity(s, a.id, true, false);
+  assert.equal(a.registrations.li.attendance, "pending");
+});
+test("reschedule updates personal meeting, preserves history and creates notices", () => {
+  const s = createSeed(),
+    a = s.activities[0];
+  s.identity = "lin";
+  reschedule(s, a.id, "2026-12-06", "10:00", "新入口", "天气变化", "", "");
+  assert.equal(a.place, "新入口");
+  assert.equal(a.durationHours, undefined);
+  assert.match(a.changes[0], /椰风步道东入口/);
+  assert(s.notices.some((n) => n.userId === "chen"));
+});
+test("publishing the same draft is idempotent and team creation automatically joins", () => {
+  const s = createSeed(),
+    d: Draft = {
+      id: "draft-test",
+      step: 4,
+      kind: "team",
+      title: "新小队",
+      description: "一起玩",
+      place: "公共广场",
+      time: "09:00",
+      date: "2026-12-06",
+      cycle: { kind: "monthly", calendar: "solar", days: [15, 25] },
+      recognition: "",
+      capacity: "8",
+      duration: "",
+      effort: "",
+      cost: "",
+      trip: false,
+      destination: "",
+      arrival: "",
+      destinationRecognition: "",
+      allowDestination: false,
+    };
+  const id = publish(s, d);
+  assert.equal(publish(s, d), id);
+  assert.equal(s.teams.filter((t) => t.id === id).length, 1);
+  assert.equal(s.teams.find((t) => t.id === id)!.members.zhang, s.now);
+});
+test("records exclude team dates, deduplicate host participation and sort nearest first", () => {
+  const s = createSeed(),
+    a = s.activities[0];
+  s.identity = "lin";
+  a.registrations.lin = {
+    meeting: "origin",
+    attendance: "pending",
+  };
+  const list = records(s);
+  assert.equal(list.filter((x) => x.id === "walk").length, 1);
+  const gaps = list.map((x) =>
+    Math.abs(timestamp(x.date, x.time) - Date.parse(s.now)),
+  );
+  assert.deepEqual(
+    gaps,
+    [...gaps].sort((a, b) => a - b),
+  );
+  assert(!list.some((x) => x.id === "chess"));
+});

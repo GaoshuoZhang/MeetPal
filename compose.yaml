@@ -1,4 +1,4 @@
-name: woolai
+name: meetpal
 services:
   mysql:
     image: mysql:8.4
@@ -18,3 +18,9 @@ services:
       retries: 40
 volumes:
   mysql-data:
+    # Keep the local database created before the project rename.
+    name: woolai_mysql-data
+networks:
+  default:
+    # Reuse the original local network for the existing database.
+    name: woolai_default

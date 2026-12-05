@@ -1,0 +1,26 @@
+[
+  {
+    "file": "dir-1.html",
+    "lines": 103,
+    "externalResources": [],
+    "offlineImagesLoaded": true,
+    "offlineDetailClickable": true,
+    "pageErrors": []
+  },
+  {
+    "file": "dir-2.html",
+    "lines": 81,
+    "externalResources": [],
+    "offlineImagesLoaded": true,
+    "offlineDetailClickable": true,
+    "pageErrors": []
+  },
+  {
+    "file": "dir-3.html",
+    "lines": 62,
+    "externalResources": [],
+    "offlineImagesLoaded": true,
+    "offlineDetailClickable": true,
+    "pageErrors": []
+  }
+]

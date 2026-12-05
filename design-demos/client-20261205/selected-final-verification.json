@@ -1,0 +1,84 @@
+{
+  "checks": [
+    "活动页四张卡片均为日期索引",
+    "12月5日与6日索引正确",
+    "保留C橙色",
+    "整卡打开C小队详情",
+    "加入反馈同步索引卡片",
+    "报名反馈同步索引卡片",
+    "个人活动记录仍为C图片卡",
+    "城市回退隐藏日期卡片距离",
+    "城市回退维持时间排序",
+    "320px无横向溢出",
+    "320px日期索引横排",
+    "375px无横向溢出",
+    "393px无横向溢出",
+    "393px日期索引竖排",
+    "440px无横向溢出",
+    "852px无横向溢出",
+    "200%文字无横向溢出",
+    "200%文字保留纵向滚动",
+    "team页面与C截图一致",
+    "activity页面与C截图一致",
+    "start页面与C截图一致",
+    "me页面与C截图一致",
+    "teams页面与C截图一致",
+    "四屏展示板可见",
+    "页面脚本错误为0"
+  ],
+  "layout": [
+    {
+      "width": 320,
+      "document": 320,
+      "contents": 320,
+      "direction": "row"
+    },
+    {
+      "width": 375,
+      "document": 375,
+      "contents": 375,
+      "direction": "column"
+    },
+    {
+      "width": 393,
+      "document": 393,
+      "contents": 393,
+      "direction": "column"
+    },
+    {
+      "width": 440,
+      "document": 440,
+      "contents": 440,
+      "direction": "column"
+    },
+    {
+      "width": 852,
+      "document": 852,
+      "contents": 640,
+      "direction": "column"
+    }
+  ],
+  "unchanged": [
+    {
+      "page": "team",
+      "pixelIdentical": true
+    },
+    {
+      "page": "activity",
+      "pixelIdentical": true
+    },
+    {
+      "page": "start",
+      "pixelIdentical": true
+    },
+    {
+      "page": "me",
+      "pixelIdentical": true
+    },
+    {
+      "page": "teams",
+      "pixelIdentical": true
+    }
+  ],
+  "errors": []
+}

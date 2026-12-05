@@ -1,14 +1,19 @@
 {
-  "name": "@woolai/api",
+  "name": "@meetpal/api",
   "private": true,
   "scripts": {
     "generate": "prisma generate",
     "dev": "tsx watch src/main.ts",
     "typecheck": "tsc --noEmit",
     "build": "tsc",
-    "start": "node dist/main.js"
+    "start": "node dist/main.js",
+    "seed": "tsx src/seed.ts",
+    "migrate": "prisma migrate deploy && tsx src/migrate-resource-ids.ts",
+    "test:integration": "tsx scripts/verify.ts && tsx scripts/verify-resources.ts && tsx scripts/verify-review-regressions.ts",
+    "test:location": "tsx --test scripts/location.test.ts"
   },
   "dependencies": {
+    "@meetpal/domain": "workspace:*",
     "@nestjs/common": "^11",
     "@nestjs/core": "^11",
     "@nestjs/platform-express": "^11",
@@ -16,11 +21,13 @@
     "@prisma/client": "7.10.1",
     "dotenv": "^17",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7"
+    "rxjs": "^7",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
-    "prisma": "7.10.1",
+    "@types/express": "^5.0.6",
     "@types/node": "^24",
+    "prisma": "7.10.1",
     "tsx": "^4",
     "typescript": "~5.9.3"
   }

@@ -1,0 +1,12 @@
+from pathlib import Path
+p = Path(__file__).resolve().parent / 'a-template.html'
+s = p.read_text(encoding='utf-8')
+start = s.index('function activityBody(')
+end = s.index('\nfunction me()', start)
+s = s[:start] + '''function activityBody(x,reg){const count=x.count+(reg?1:0);return (x.destination?'<section class="section"><h2>也可以到目的地会合</h2><div class="place-box"><span>'+x.arrival+' 到达</span><strong>'+esc(x.destination)+'</strong><p class="sub">允许自行前往，在观景台入口会合。'+(state.location==='normal'?'距目的地 '+distance(x.destDistance):'')+'</p></div></section>':'')+'<dl class="read-list activity-brief"><div><dt>到了找谁</dt><dd>'+esc(x.host)+' · '+esc(x.recognize)+'</dd></div><div><dt>走动与费用</dt><dd>'+esc(x.intensity)+' · '+esc(x.fee)+'</dd></div><div><dt>参加人数</dt><dd><strong>'+count+' / '+x.capacity+' 人</strong>'+(count>=x.capacity?' · 已满员':' · 还可报名'+(x.capacity-count)+'人')+'</dd></div></dl><div class="actions main-action">'+(reg?'<div class="status">您已报名，届时到'+esc(x.place)+'与'+esc(x.host)+'见面。</div><button class="btn full" data-action="cancel" data-id="'+x.id+'">取消报名</button>':count>=x.capacity?'<button class="btn full" disabled>已满员，暂不能报名</button><p class="sub">目前没有剩余名额，可以看看其他活动。</p>':'<button class="btn primary-btn full" data-action="register" data-id="'+x.id+'">报名参加</button>')+'</div><section class="section"><h2>一起做什么</h2><p>'+esc(x.about)+'</p></section>'}
+''' + s[end:]
+s = s.replace("state.edits.pending={name:d.name,time:d.time,place:d.place,days:d.days}", "state.pendingProposal={id:d.edit,name:d.name,time:d.time,place:d.place,days:d.days,repeat:'每周'+d.days.map(n=>'日一二三四五六'[n]).join('、')}")
+s = s.replace("function teamBody(x,joined,dates){const eligible=joined&&state.joined[x.id].days>=7;return ", "function teamBody(x,joined,dates){const eligible=joined&&state.joined[x.id].days>=7;return (state.pendingProposal?.id===x.id?'<section class=\"status\"><strong>您提交的修改正在等成员表态</strong><br>'+esc(state.pendingProposal.name)+'<br>'+esc(state.pendingProposal.place)+'<br>'+esc(state.pendingProposal.time)+' · '+esc(state.pendingProposal.repeat)+'<br>通过前仍按上方计划见面。</section>':'')+")
+s = s.replace("save();render()});\ndocument.addEventListener('change'", "save();render();const current=document.querySelector('[data-panel=\"'+i+'\"] .content');const focus=current.querySelector('[role=\"alert\"],[role=\"status\"],h1');if(focus){focus.tabIndex=-1;focus.focus({preventScroll:true})}});\ndocument.addEventListener('change'")
+p.write_text(s,encoding='utf-8')
+print('Refined activity placement, persisted proposal display, keyboard focus')

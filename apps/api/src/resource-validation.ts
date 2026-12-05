@@ -1,0 +1,73 @@
+import { z } from "zod";
+import { plan } from "./validation";
+import type {
+  CreateActivityInput,
+  CreateTeamInput,
+  TeamPatchInput,
+} from "@meetpal/domain";
+export const resourceId = z.uuidv4();
+const text = (max = 120) => z.string().trim().min(1).max(max);
+export const createTeam: z.ZodType<CreateTeamInput> = plan.strict();
+export const teamPatch: z.ZodType<TeamPatchInput> = plan
+  .partial()
+  .extend({ version: z.number().int().positive() })
+  .strict()
+  .refine((p) => Object.keys(p).length > 1, "请填写需要修改的资料。");
+export const createActivity: z.ZodType<CreateActivityInput> = z
+  .object({
+    title: text(60),
+    description: text(500),
+    date: z.iso.date(),
+    time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    place: text(),
+    recognition: text(),
+    capacity: z.number().int().min(1).max(99),
+    durationHours: z.number().positive().max(999).optional(),
+    effort: text(),
+    cost: text(),
+    trip: z
+      .object({
+        destination: text(),
+        arrival: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+        recognition: z.string().max(120),
+        allowDestination: z.boolean(),
+      })
+      .strict()
+      .optional(),
+  })
+  .strict();
+export const listQuery = z
+  .object({
+    page: z.coerce.number().int().min(1).default(1),
+    pageSize: z.coerce.number().int().min(1).max(100).default(20),
+    scope: z.enum(["public", "mine"]).default("public"),
+  })
+  .strict();
+export const membershipInput = z.object({ joined: z.boolean() }).strict();
+export const voteInput = z
+  .object({ choice: z.enum(["yes", "no", "unsure"]) })
+  .strict();
+export const registrationInput = z
+  .object({
+    meeting: z.enum(["origin", "destination"]),
+  })
+  .strict();
+export const absenceInput = z
+  .object({ attendance: z.literal("unavailable") })
+  .strict();
+export const attendanceInput = z.object({ present: z.boolean() }).strict();
+export const completionInput = z
+  .object({ held: z.boolean(), checked: z.boolean() })
+  .strict();
+export const reasonInput = z.object({ reason: text(500) }).strict();
+export const feedbackInput = z.object({ reason: text(1000) }).strict();
+export const scheduleInput = z
+  .object({
+    date: z.iso.date(),
+    time: z.string().max(5),
+    place: text(),
+    reason: text(500),
+    duration: z.string().max(8),
+    arrival: z.string().max(5),
+  })
+  .strict();

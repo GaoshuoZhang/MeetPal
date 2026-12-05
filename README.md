@@ -1,40 +1,83 @@
-# 我来 / WooLai
+<p align="center"><img src="apps/mobile-web/public/images/logo.svg" width="72" alt="老友来 Logo" /></p>
 
-我来是一款面向海南常住老人和越冬旅居老人的邻里约伴网站。居民可以找附近的小队或活动，先见一面，再一起约下一次。小队按周期持续，活动单次结束，居民自己发起、组织和交接。
+# 老友来 MeetPal
 
-开发分为三个阶段。第一阶段搭建三端工程与本地数据库。第二阶段用 mock 数据验证移动客户端的主要流程。第三阶段实现真实 API、运营后台和客户端业务，按 PRD 联调验收。
+面向中老年人的邻里约伴应用。一次出游可以发起活动、报名和点名；固定相聚可以创建开放的小队，让邻居订阅长期计划。
 
-技术栈采用 TypeScript 和 MySQL 8.4 LTS。后端使用 NestJS 和 Prisma 7，移动 Web 使用 React 和 Tailwind CSS，运营后台使用 React、Vite 和 Ant Design。
+仓库包含移动 Web 客户端、NestJS API 和 Ant Design 运营后台。业务数据保存在 MySQL 中，种子数据用于本地开发，没有演示身份切换或模拟时钟。
 
-## 本地启动
+## 快速开始
 
-使用 Node.js 24、pnpm 12.3.4 和支持 Compose 的 Docker。在仓库根目录执行：
+准备 **Node.js 24、pnpm 12.3.4、Docker Desktop（或支持 Compose 的 Docker）**，启动 Docker 后在仓库根目录执行：
 
-```sh
+```powershell
 pnpm install --frozen-lockfile
 pnpm run setup
 pnpm dev
 ```
 
-初始化脚本创建本地随机数据库密码、等待 MySQL 就绪并生成 Prisma Client。再次运行时会沿用现有的 `.env` 和数据库卷。保留 `.env` 以便连接已有数据库。
+`setup` 会补齐根目录 `.env` 的本地配置、启动 MySQL、生成 Prisma Client、应用迁移并填充种子数据。重复执行保留已有业务数据；`dev` 同时启动 API、客户端、后台及共享包的开发监听。
 
-| 工程 | 本地入口 |
+| 服务 | 本机地址 | 说明 |
+| --- | --- | --- |
+| 居民客户端 | http://127.0.0.1:4311 | 监听所有网卡，可用于局域网测试 |
+| 运营后台 | http://127.0.0.1:4312 | 仅本机访问 |
+| API 健康检查 | http://127.0.0.1:4310/api/v1/health | API 仅本机监听，由两端代理调用 |
+| MySQL | `127.0.0.1:3307` | Docker 内端口为 3306 |
+
+管理员账号来自 `.env` 的 `ADMIN_USERNAME` / `ADMIN_PASSWORD`。修改后运行 `pnpm seed` 同步并撤销旧管理员会话。居民可以自行注册，也可使用根目录 `.seed-accounts.json` 中生成的种子账号。两个凭据文件都已被 Git 忽略。
+
+> [!NOTE]
+> 手机与电脑连接同一局域网后，访问 `http://<电脑局域网IPv4>:4311/`。Windows 防火墙需要允许 Node.js 入站连接。普通局域网 HTTP 通常无法使用浏览器 GPS；测试手机 GPS 需要受信任的 HTTPS 地址。
+
+## 当前功能
+
+- **发现邀约**：日期索引卡片、城市选择和大字模式。GPS 可用时按距离排序；否则按 IP 识别城市，不显示精确距离。同城没有邀约时推荐其他城市较近的邀约，并在卡片中显示城市。
+- **长期小队**：开放加入，支持每天、每周多选、公历或农历每月多选。小队本身就是周期计划，不另外生成单次活动。
+- **共同维护计划**：本次入队满 7 天可以编辑；成员不超过 3 人时直接生效，否则由其他符合资格的成员表态，赞同或不赞同先达到 `Math.round((成员数 - 1) / 3)` 票决定结果。
+- **单次活动**：分步发布、报名、选择出游会合点、取消报名、开场后点名、发起人确认结束。只保存开始时间和可选预计时长，不按预计时长自动结束。
+- **个人记录**：已加入小队、发起与参与活动的合并列表、本人会合安排和参加结果、站内消息与反馈。
+- **运营管理**：活动、小队、提议、居民账号、公共地点、反馈和操作日志；支持暂停展示、暂停账号及回复反馈。
+
+用户、活动和小队都有不可变 UUID；详情链接使用资源编号。创建小队、发布活动支持幂等重试，表单草稿按账号保存在当前浏览器。
+
+## 工程结构
+
+| 目录 | 职责 |
 | --- | --- |
-| 移动 Web · `apps/mobile-web` | http://127.0.0.1:4311 |
-| 运营后台 · `apps/operations` | http://127.0.0.1:4312 |
-| 后端 · `apps/api` | http://127.0.0.1:4310/api/v1/health |
-| MySQL | 127.0.0.1:3307，数据库与业务账号均为 `woolai` |
+| [`apps/mobile-web`](apps/mobile-web/README.md) | React 19 / React Router 7 移动 Web 客户端 |
+| [`apps/operations`](apps/operations/README.md) | React / Ant Design 6.7.2 运营后台 |
+| `apps/api` | NestJS / Prisma 7 / MySQL 8.4，负责鉴权、事务、通知和审计 |
+| `packages/domain` | 共用类型、日历计算和业务规则 |
+| `docs` | 产品规则、接口契约及实现说明 |
+| `design-demos` | 设计参考与历史原型，独立于当前客户端 |
 
-健康接口通过 Prisma 执行数据库查询。两个前端都显示连接状态。执行 `pnpm typecheck` 和 `pnpm build` 检查三端。结束开发时用 Ctrl+C 停止应用，执行 `docker compose stop` 停止数据库并保留数据。
+## 检查与构建
 
-## 产品文档
+以下命令均在仓库根目录执行：
 
-| 文档 | 内容 |
-| --- | --- |
-| [MVP 总纲](docs/mvp-overview.md) | 产品范围、角色、两条参与路径、共用规则和试点验证 |
-| [移动 Web 客户端 PRD](docs/prd-mobile-web.md) | 页面、交互、异常状态和长辈使用验收 |
-| [运营后台 PRD](docs/prd-operations.md) | 举报处置、片区管理、试点数据和权限 |
-| [后端 API PRD](docs/prd-api.md) | 接口范围、核心对象、排期、名额、通知和验收 |
-| [技术栈与架构](docs/technical-stack.md) | TypeScript 与 MySQL 的三端选型、部署边界和开发顺序 |
+```powershell
+pnpm typecheck
+pnpm build
+pnpm --filter @meetpal/mobile-web test
+pnpm --filter @meetpal/api test:location
 
-阅读时先看总纲，再按端进入对应 PRD。跨端行为以总纲和 API PRD 共同定义的规则为准。
+# MySQL、API、客户端和后台均已启动后执行：
+pnpm --filter @meetpal/api test:integration
+pnpm --filter @meetpal/mobile-web test:e2e
+```
+
+浏览器回归需要本机已安装 Chrome，会读取本地测试账号并进行业务写入，适用于开发数据库。测试覆盖登录、报名与到场、提议表态、运营处理、定位、异常恢复、页面过渡及弹窗交互；截图和报告位于已忽略的 `apps/mobile-web/artifacts/`。
+
+构建后可运行 `pnpm --filter @meetpal/mobile-web preview`，在 http://127.0.0.1:4313 查看客户端产物，API 仍需运行。生产部署需要为两端配置 SPA 路径回退、同源 API 代理、HTTPS 和明确的来源白名单，参见 [API 实现说明](docs/api-implementation.md)。
+
+## 使用边界与文档
+
+定位城市支持中国大陆地址库中的名称，香港、澳门、台湾分别统一显示对应名称，其他地区显示“海外”。城市选择列表只包含当前有公开活动或小队的城市。定位依赖外部服务，IP 结果可能受到代理或 VPN 影响；无法定位时可手动选城。
+
+当前使用账号密码登录、数据库站内消息和后台维护的公共地点目录。尚未接入短信、微信登录、外部推送、多级员工权限或账号找回。种子地点是样例，正式使用前需要核对坐标。自动测试不代表已通过实体手机、微信内置浏览器或用户试用验收。
+
+- [产品规则](docs/product-rules.md)
+- [资源接口契约](docs/api-resource-contract.md)
+- [API 与部署配置](docs/api-implementation.md)
+- [客户端 UI 整改记录](docs/client-ui-remediation-20261205.md)

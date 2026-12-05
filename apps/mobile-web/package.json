@@ -1,29 +1,32 @@
 {
-  "name": "@woolai/mobile-web",
+  "name": "@meetpal/mobile-web",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "react-router dev",
     "build": "react-router build",
+    "preview": "node scripts/preview.mjs",
     "typecheck": "react-router typegen && tsc --noEmit",
-    "start": "react-router-serve build/server/index.js"
+    "test": "node --experimental-strip-types --test app/data/domain.test.ts app/data/location.test.ts app/data/id.test.ts app/data/draft-storage.test.ts",
+    "test:e2e": "node scripts/verify.mjs"
   },
   "dependencies": {
-    "react": "^19",
-    "react-dom": "^19",
-    "react-router": "^7.18.0",
     "@react-router/node": "^7.18.0",
-    "@react-router/serve": "^7.18.0",
-    "isbot": "^5"
+    "isbot": "^5",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router": "^7.18.0",
+    "@meetpal/domain": "workspace:*"
   },
   "devDependencies": {
+    "@react-router/dev": "^7.18.0",
+    "@tailwindcss/vite": "^4",
+    "@types/node": "^24",
     "@types/react": "^19",
     "@types/react-dom": "^19",
-    "typescript": "~5.9.3",
-    "vite": "^7",
-    "@types/node": "^24",
-    "@react-router/dev": "^7.18.0",
+    "playwright": "1.62.1",
     "tailwindcss": "^4",
-    "@tailwindcss/vite": "^4"
+    "typescript": "~5.9.3",
+    "vite": "^7"
   }
 }

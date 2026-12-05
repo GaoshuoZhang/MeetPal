@@ -1,5 +1,5 @@
 {
-  "name": "@woolai/operations",
+  "name": "@meetpal/operations",
   "private": true,
   "type": "module",
   "scripts": {
@@ -11,7 +11,8 @@
   "dependencies": {
     "react": "^19",
     "react-dom": "^19",
-    "antd": "6.7.2"
+    "antd": "6.7.2",
+    "@meetpal/domain": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19",

@@ -5,7 +5,7 @@ import { databaseUrl } from "./local-config";
 
 @Injectable()
 export class DatabaseService implements OnModuleDestroy {
-  private readonly client: PrismaClient;
+  readonly client: PrismaClient;
 
   constructor() {
     const url = databaseUrl();

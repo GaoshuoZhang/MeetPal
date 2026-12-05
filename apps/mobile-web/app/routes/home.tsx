@@ -1,30 +1,49 @@
-import type { Route } from "./+types/home";
-
-export function meta() {
-  return [{ title: "我来 · 海南邻里约伴" }];
-}
-
-export async function loader() {
-  try {
-    const response = await fetch("http://127.0.0.1:4310/api/v1/health", {
-      signal: AbortSignal.timeout(4000),
-    });
-    return { connected: response.ok };
-  } catch {
-    return { connected: false };
-  }
-}
-
-export default function Home({ loaderData }: Route.ComponentProps) {
+import { useMemo } from "react";
+import { useApp } from "../data/store";
+import { discover } from "../data/discovery";
+import { DateCard } from "../components/cards";
+import { PageTransition } from "../components/transitions";
+export default function Home() {
+  const db = useApp();
+  const { teams, activities, discoveryIds, now } = db;
+  const list = useMemo(
+    () => discover({ teams, activities, discoveryIds, now }),
+    [teams, activities, discoveryIds, now],
+  );
   return (
-    <main className="mx-auto min-h-screen max-w-xl bg-stone-50 px-6 pt-16 text-stone-900">
-      <header className="border-b border-teal-800 pb-5">
-        <h1 className="text-4xl font-bold">我来</h1>
-        <p className="mt-3 text-xl">海南邻里约伴</p>
-      </header>
-      <p className="mt-8 text-lg" role="status">
-        {loaderData.connected ? "本地服务已连接" : "本地服务暂时无法连接"}
-      </p>
-    </main>
+    <PageTransition>
+      <div className="discovery-feed">
+        <h1 className="sr-only">活动</h1>
+        {db.discoveryFallback && (
+          <section className="content-pad" role="status">
+            <h2 className="form-title">
+              {db.geo?.city === "海外" ? "您所在地区" : db.geo?.city}
+              暂时没有邀约
+            </h2>
+            <p className="form-intro">
+              {db.discoveryFallback === "nearest"
+                ? "看看离您较近的邀约。"
+                : "看看其他城市的邀约。"}
+            </p>
+          </section>
+        )}
+        {list.length ? (
+          list.map((item) => <DateCard key={item.item.id} invitation={item} />)
+        ) : (
+          <section className="content-pad">
+            <h2 className="form-title">
+              {db.location === "none"
+                ? "先选择您所在的城市"
+                : "这里还没有新的邀约"}
+            </h2>
+            <p className="form-intro">
+              {db.location === "none"
+                ? "点右上角的城市入口，定位附近或选择城市，就能看到当地的邀约。"
+                : "可以从右上角换个城市看看，也可以从「发起」约邻居一起。"}
+            </p>
+          </section>
+        )}
+      </div>
+    </PageTransition>
   );
 }

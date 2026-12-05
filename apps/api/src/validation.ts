@@ -1,0 +1,128 @@
+import { z } from "zod";
+import { supportedCity } from "@meetpal/domain";
+const text = (max = 120) => z.string().trim().min(1).max(max);
+const cityName = text(80).transform((value, ctx) => {
+  const city = supportedCity(value);
+  if (city) return city;
+  ctx.addIssue({
+    code: "custom",
+    message: "请选择中国大陆城市、香港、澳门或台湾。",
+  });
+  return z.NEVER;
+});
+const id = text(64).regex(/^[a-zA-Z0-9_-]+$/);
+const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/);
+const cycle = z.object({
+  kind: z.enum(["daily", "weekly", "monthly"]),
+  calendar: z.enum(["solar", "lunar"]),
+  days: z.array(z.number().int().min(0).max(31)).max(31),
+});
+export const plan = z.object({
+  title: text(60),
+  description: z.string().max(500),
+  place: text(),
+  time,
+  cycle,
+});
+const draft = plan.extend({
+  id,
+  step: z.number().int().min(0).max(20),
+  kind: z.enum(["team", "activity"]),
+  date: z.string().max(10),
+  recognition: z.string().max(120),
+  capacity: z.string().max(2),
+  duration: z.string().max(8),
+  effort: z.string().max(120),
+  cost: z.string().max(120),
+  trip: z.boolean(),
+  destination: z.string().max(120),
+  arrival: z.string().max(5),
+  destinationRecognition: z.string().max(120),
+  allowDestination: z.boolean(),
+  version: z.number().int().positive().optional(),
+});
+export const commands = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("joinTeam"), args: z.tuple([id, z.boolean()]) }),
+  z.object({
+    action: z.literal("editTeam"),
+    args: z.tuple([id, plan, z.number().int().positive()]),
+  }),
+  z.object({
+    action: z.literal("vote"),
+    args: z.tuple([id, z.enum(["yes", "no", "unsure"])]),
+  }),
+  z.object({
+    action: z.literal("register"),
+    args: z.tuple([id, z.enum(["origin", "destination"])]),
+  }),
+  z.object({ action: z.literal("cancelRegistration"), args: z.tuple([id]) }),
+  z.object({ action: z.literal("cannotAttend"), args: z.tuple([id]) }),
+  z.object({
+    action: z.literal("markAttendance"),
+    args: z.tuple([id, id, z.boolean()]),
+  }),
+  z.object({
+    action: z.literal("finishActivity"),
+    args: z.tuple([id, z.boolean(), z.boolean()]),
+  }),
+  z.object({
+    action: z.literal("cancelActivity"),
+    args: z.tuple([id, text(500)]),
+  }),
+  z.object({
+    action: z.literal("reschedule"),
+    args: z.tuple([
+      id,
+      z.string().max(10),
+      time,
+      text(),
+      text(500),
+      z.string().max(8),
+      z.string().max(5),
+    ]),
+  }),
+  z.object({ action: z.literal("feedback"), args: z.tuple([id, text(1000)]) }),
+  z.object({ action: z.literal("publish"), args: z.tuple([draft]) }),
+]);
+export const credentials = z.object({
+  username: text(64).regex(/^[a-zA-Z0-9_.@-]{3,64}$/),
+  password: z.string().min(8).max(128),
+  name: text(30).optional(),
+});
+export const locationInput = z
+  .object({
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+  })
+  .optional();
+export const snapshotInput = z.object({
+  coordinates: locationInput,
+  approximateCoordinates: locationInput,
+  city: cityName.optional(),
+  locatedCity: z.union([z.literal("海外"), cityName]).optional(),
+});
+export const opsAction = z.discriminatedUnion("action", [
+  z.object({
+    action: z.literal("visibility"),
+    kind: z.enum(["team", "activity"]),
+    id,
+    hidden: z.boolean(),
+    reason: text(500),
+  }),
+  z.object({
+    action: z.literal("userStatus"),
+    id,
+    disabled: z.boolean(),
+    reason: text(500),
+  }),
+  z.object({ action: z.literal("resolveFeedback"), id, response: text(1000) }),
+  z.object({
+    action: z.literal("place"),
+    id: id.optional(),
+    name: text(),
+    city: cityName,
+    latitude: z.number().min(-90).max(90),
+    longitude: z.number().min(-180).max(180),
+    active: z.boolean(),
+  }),
+]);

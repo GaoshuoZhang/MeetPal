@@ -1,23 +1,70 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Card, Tag } from "antd";
-
+import { Alert, Button, ConfigProvider } from "antd";
+import zhCN from "antd/locale/zh_CN";
+import { api, ApiError } from "./api";
+import Login from "./login";
+import "./styles.css";
+const Workbench = lazy(() => import("./workbench"));
 function App() {
-  const [status, setStatus] = useState<"loading" | "online" | "offline">("loading");
+  const [authorized, setAuthorized] = useState<boolean>(),
+    [error, setError] = useState("");
+  async function session() {
+    setError("");
+    try {
+      await api("/auth/session");
+      setAuthorized(true);
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) setAuthorized(false);
+      else setError((e as Error).message);
+    }
+  }
   useEffect(() => {
-    fetch("/api/v1/health", { signal: AbortSignal.timeout(4000) })
-      .then((response) => setStatus(response.ok ? "online" : "offline"))
-      .catch(() => setStatus("offline"));
+    void session();
   }, []);
-  const labels = { loading: "连接中", online: "已连接", offline: "连接失败" };
+  if (error)
+    return (
+      <main className="boot">
+        <Alert type="error" title={error} />
+        <Button onClick={() => void session()}>重新连接</Button>
+      </main>
+    );
+  if (authorized === false) return <Login done={() => setAuthorized(true)} />;
   return (
-    <main style={{ maxWidth: 760, margin: "64px auto", padding: "0 24px", fontFamily: "Work Sans, sans-serif" }}>
-      <h1>我来 · 运营后台</h1>
-      <Card title="开发环境">
-        API 与数据库　<Tag color={status === "online" ? "green" : "default"} role="status">{labels[status]}</Tag>
-      </Card>
-    </main>
+    <Suspense
+      fallback={
+        <main className="boot" role="status">
+          正在打开工作台…
+        </main>
+      }
+    >
+      {authorized ? (
+        <Workbench onSignedOut={() => setAuthorized(false)} />
+      ) : (
+        <main className="boot" role="status">
+          正在确认登录状态…
+        </main>
+      )}
+    </Suspense>
   );
 }
-
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <ConfigProvider
+    locale={zhCN}
+    theme={{
+      token: {
+        colorPrimary: "#a94718",
+        colorInfo: "#a94718",
+        colorBgLayout: "#f6f5f2",
+        borderRadius: 8,
+        fontFamily: 'Inter, "PingFang SC", "Microsoft YaHei", sans-serif',
+      },
+      components: {
+        Menu: { itemSelectedBg: "#fff0e6" },
+        Table: { headerBg: "#faf8f5" },
+      },
+    }}
+  >
+    <App />
+  </ConfigProvider>,
+);

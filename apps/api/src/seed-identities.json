@@ -1,0 +1,39 @@
+{
+  "user": {
+    "admin": "a6f55ddb-4727-4f5a-9db3-7c9b2a9eef57",
+    "zhang": "233c0b0b-1b0f-45ce-8909-eea51bcd164b",
+    "lin": "815e30e2-8683-4d18-bdea-621b25da7018",
+    "chen": "1eb08688-2f28-4722-a02a-6a87755436df",
+    "li": "60ebd011-f579-435e-9583-ffc56e2d0f1d",
+    "newcomer": "8a496fc9-7cbc-411b-8b83-0b045442e20e",
+    "neighbor0": "0d650210-1a8a-4545-b11e-cdf2230ca8e6",
+    "neighbor1": "8518e16e-efb0-49a6-a538-9044fa52e40c",
+    "neighbor2": "a0e096b7-452e-4f12-99c9-c5b6814af830",
+    "neighbor3": "ae030df1-1ec5-4d3d-8da3-90a3b30a7a5a",
+    "neighbor4": "eff835ed-f8a8-49d4-a887-489955909019",
+    "neighbor5": "3509df8f-fe4a-4041-bea2-fdbb4e2172c2",
+    "neighbor6": "2e1ae1c6-71e3-44e7-ba41-5881ebbbdcd4",
+    "neighbor7": "96f98305-ce52-4874-8030-64f04c315093",
+    "neighbor8": "c1734ec9-a13a-467a-9417-494f99a7ddc6",
+    "neighbor9": "507be52e-8800-4d5d-9cea-b93341f2ec3e",
+    "neighbor10": "03f7f491-63c9-4d09-ba53-0635ced0a158",
+    "neighbor11": "6e943f36-0b52-4c00-95c1-eef2961840e5",
+    "neighbor12": "da997474-55e7-41b3-94a9-ee113d1d3a98",
+    "neighbor13": "d21a9ec0-5893-4d7c-9c01-9329920d6333",
+    "neighbor14": "7811927d-8118-4f9b-9cd3-af2ea6537adf"
+  },
+  "team": {
+    "monthly": "05f8dc38-2c98-43ca-abda-715a39f8623f",
+    "chess": "e630a40b-c5e4-4af9-9404-512b0ecaa42b",
+    "fishing": "96c90dce-dee5-4074-a49b-1372c776c004",
+    "morning": "cd4fff5a-1e38-469a-80fe-50e8e7d7dd7a",
+    "lunar": "0c61995f-dc00-444c-8204-3fc9a2626745"
+  },
+  "activity": {
+    "walk": "0bd9a0d2-c070-4c54-884d-7c66f4f2196a",
+    "coast": "806dd37f-bbfe-43ee-9599-d53a79fd1a3c",
+    "garden": "da315b0d-7f84-4dee-8137-ced89f2a0766",
+    "past-walk": "1e3e0419-d085-4a3c-9f10-0d5010b9f35a",
+    "today-garden": "a1fa893b-b9ab-4bf3-9ab3-ee5261668709"
+  }
+}
