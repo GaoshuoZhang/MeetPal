@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>老友来客户端界面评估报告 · 2026-12-05</title>
+<style>
+  :root {
+    --ink: #29271f; --muted: #5f584d; --line: #e3d9ca; --paper: #fdfbf7;
+    --card: #ffffff; --accent: #a94718; --accent-soft: #f7e8dc;
+    --good: #2e6b34; --warn: #9a6200; --bad: #9c3110;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #f4efe7; color: var(--ink);
+    font-family: "Noto Sans SC", "Microsoft YaHei", -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.75; font-size: 16px;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 40px 20px 80px; }
+  header.hero {
+    background: var(--paper); border: 1px solid var(--line); border-radius: 16px;
+    padding: 32px 32px 26px; margin-bottom: 28px;
+  }
+  .hero h1 { font-size: 30px; line-height: 1.35; margin: 0 0 6px; }
+  .hero .sub { color: var(--muted); margin: 0 0 18px; }
+  .verdict {
+    display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap;
+    border-top: 1px solid var(--line); padding-top: 18px;
+  }
+  .score-big { font-size: 44px; font-weight: 800; color: var(--accent); line-height: 1; font-variant-numeric: tabular-nums; }
+  .verdict p { margin: 0; max-width: 56ch; }
+  h2 {
+    font-size: 22px; margin: 44px 0 12px; padding-left: 12px;
+    border-left: 4px solid var(--accent); line-height: 1.4;
+  }
+  h3 { font-size: 17px; margin: 26px 0 8px; }
+  p { margin: 10px 0; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 20px 22px; margin: 14px 0;
+  }
+  table { width: 100%; border-collapse: collapse; font-size: 14.5px; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--muted); font-weight: 600; white-space: nowrap; }
+  td.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .bar-row { display: grid; grid-template-columns: 110px 1fr 52px; align-items: center; gap: 12px; margin: 8px 0; }
+  .bar-track { height: 10px; border-radius: 5px; background: #ece4d6; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 5px; background: var(--accent); }
+  .bar-val { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; }
+  .tag {
+    display: inline-block; font-size: 12.5px; font-weight: 700; border-radius: 999px;
+    padding: 1px 10px; margin-right: 8px; vertical-align: 2px;
+  }
+  .tag.p1 { background: #fbe3da; color: var(--bad); }
+  .tag.p2 { background: #fdf0d7; color: var(--warn); }
+  .tag.p3 { background: #e4efe4; color: var(--good); }
+  .tag.info { background: #e7e9f4; color: #3d4a8a; }
+  ul { margin: 8px 0; padding-left: 22px; }
+  li { margin: 5px 0; }
+  .good::marker { color: var(--good); }
+  figure { margin: 16px 0; }
+  figure img {
+    width: 100%; border: 1px solid var(--line); border-radius: 12px; display: block; background: #fff;
+  }
+  figcaption { font-size: 13.5px; color: var(--muted); margin-top: 6px; }
+  .shots { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; }
+  .shots figure { margin: 0; }
+  code, .code {
+    font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: 13px;
+    background: #f2ede4; border-radius: 5px; padding: 1px 6px;
+  }
+  .file { word-break: break-all; }
+  .pass { color: var(--good); font-weight: 700; }
+  .fail { color: var(--bad); font-weight: 700; }
+  .muted { color: var(--muted); }
+  footer { margin-top: 56px; color: var(--muted); font-size: 13.5px; border-top: 1px solid var(--line); padding-top: 16px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header class="hero">
+  <h1>老友来 MeetPal · 移动客户端界面评估报告</h1>
+  <p class="sub">评估对象：apps/mobile-web（React 19 / React Router 7 移动 Web 客户端）· 评估日期：2026-12-05 · 评估方法：stark 设计审计（代码静态分析 + 真机视口实证 + 无障碍树/键盘实测 + WCAG 对比度计算）</p>
+  <div class="verdict">
+    <span class="score-big">4.5<span style="font-size:20px;color:var(--muted)"> / 5</span></span>
+    <p><b>总体结论：产品级完成度，适老执行到位。</b>七个维度全部达到 WCAG 2.2 AA 以上水准，表单、弹窗与焦点管理为教科书级实现。未发现阻断性问题；剩余为 6 项打磨级改进（均无 P0/P1 阻断项）。</p>
+  </div>
+</header>
+
+<h2>一、维度评分总览</h2>
+<div class="card">
+  <div class="bar-row"><span>可访问性</span><div class="bar-track"><div class="bar-fill" style="width:92%"></div></div><span class="bar-val">4.6</span></div>
+  <div class="bar-row"><span>布局</span><div class="bar-track"><div class="bar-fill" style="width:90%"></div></div><span class="bar-val">4.5</span></div>
+  <div class="bar-row"><span>文字</span><div class="bar-track"><div class="bar-fill" style="width:94%"></div></div><span class="bar-val">4.7</span></div>
+  <div class="bar-row"><span>排版</span><div class="bar-track"><div class="bar-fill" style="width:90%"></div></div><span class="bar-val">4.5</span></div>
+  <div class="bar-row"><span>颜色</span><div class="bar-track"><div class="bar-fill" style="width:96%"></div></div><span class="bar-val">4.8</span></div>
+  <div class="bar-row"><span>界面润色</span><div class="bar-track"><div class="bar-fill" style="width:86%"></div></div><span class="bar-val">4.3</span></div>
+  <div class="bar-row"><span>动态效果</span><div class="bar-track"><div class="bar-fill" style="width:92%"></div></div><span class="bar-val">4.6</span></div>
+</div>
+
+<h2>二、评估范围与方法</h2>
+<div class="card">
+  <ul>
+    <li><b>覆盖屏幕（17 屏实测截图）：</b>发现邀约首页、活动详情（可报名/已满员）、小队计划（含提议表态）、发起页、发起活动分步表单（含校验错误态）、创建小队表单、登录弹窗、城市选择弹窗、我的、我的小队、活动记录、记录详情、本场管理、消息与反馈、大字模式首页/详情、320px 窄屏、1280px 桌面。</li>
+    <li><b>实证环境：</b>Chrome headless，390×844 @2x 移动视口，种子数据（张阿姨/陈叔双账号视角）。</li>
+    <li><b>自动化检查：</b>逐屏无障碍树审计（标题层级、命名按钮、标签关联、alt 属性）、键盘 Tab 焦点实测、15 组颜色对 WCAG 对比度计算。原始数据见 <span class="code file">docs/audit-20261205/a11y-audit.json</span>。</li>
+  </ul>
+</div>
+
+<h2>三、分维度评估</h2>
+
+<h3>3.1 可访问性 · 4.6 <span class="tag p3">优秀</span></h3>
+<div class="card">
+  <ul>
+    <li class="good"><b>语义结构规范：</b>实测 17 屏均为单一 h1、层级无跳级；<span class="code">html lang="zh-CN"</span>；图标全部 <span class="code">aria-hidden</span>，品牌 logo 正确留空 alt。</li>
+    <li class="good"><b>键盘路径完整：</b>跳到主要内容链接（Tab 首站）、路由切换自动聚焦新页 h1（<span class="code">tabindex=-1</span>）、焦点环 3px 实色（对比度 8.6:1，实测截图 00b 清晰可见）。</li>
+    <li class="good"><b>弹窗为教科书实现：</b>原生 <span class="code">&lt;dialog&gt; + showModal()</span>（天然焦点圈禁），打开聚焦标题、关闭焦点还原触发元素、Esc 可关、<span class="code">aria-labelledby</span> 关联标题。</li>
+    <li class="good"><b>表单关联无懈可击：</b>Field 组件统一输出 <span class="code">label htmlFor</span> + <span class="code">aria-describedby</span>（提示与错误同时关联）+ <span class="code">aria-invalid</span>，提交失败自动聚焦首个错误项；登录表单带 <span class="code">autoComplete</span> / <span class="code">inputMode</span>，密码可见切换用 <span class="code">aria-pressed + aria-controls</span>。</li>
+    <li class="good"><b>状态播报：</b>成功消息 <span class="code">role="status"</span>、错误 <span class="code">role="alert"</span>；导航 <span class="code">aria-current="page"</span>；大字开关 <span class="code">aria-pressed</span>；城市按钮 <span class="code">aria-haspopup/aria-expanded/aria-busy</span>。</li>
+    <li class="good"><b>触控目标：</b>主按钮 ≥50px、标签栏 58px、返回/关闭 48px、日期格 44px，全部达标。</li>
+    <li class="good"><b>大字模式是真适配：</b>根字号 36px（200%）下卡片转单列、facts 转纵排、日期栏转横排，实测无截断无溢出——不是简单放大。</li>
+    <li>卡片内 43×32px 缩略图带 <span class="code">alt="活动示意"</span>，对读屏用户是纯噪音（卡片本身已有 aria-label），建议改为 <span class="code">alt=""</span>（见问题 P2-2）。</li>
+    <li>首页 <span class="code">document.title</span> 为「老友来 · 老友来」，品牌名重复（见问题 P2-1）。</li>
+  </ul>
+  <div class="shots">
+    <figure><img src="audit-20261205/00b-focus-ring.png" alt="键盘焦点环实测" /><figcaption>键盘 Tab 第 3 站：卡片焦点环清晰（3px / 8.6:1）</figcaption></figure>
+    <figure><img src="audit-20261205/05-login-modal.png" alt="登录弹窗" /><figcaption>登录弹窗：原生 dialog、字段提示关联、密码可见切换</figcaption></figure>
+  </div>
+</div>
+
+<h3>3.2 布局 · 4.5 <span class="tag p3">优秀</span></h3>
+<div class="card">
+  <ul>
+    <li class="good">单列任务流 + 640px 上限居中，桌面端两侧留白并加 1px 边线，移动优先成立。</li>
+    <li class="good">320px 窄屏实测 <b>零横向溢出</b>（scrollWidth 差值 = 0），≤350px 日期卡自动转单列；safe-area-inset 处理刘海屏。</li>
+    <li class="good">表单操作栏 sticky 底部 + <span class="code">scroll-margin/scroll-padding</span> 防遮挡；矮屏（≤480px）自动解除 sticky。</li>
+    <li class="good">分步表单有进度条与「发起活动 · 2/6」步数提示，定位感明确。</li>
+    <li>填写页头部同时承载「退出填写 + 页名 + 大字 + 城市」，页名被挤压为「发起…」；填写场景下城市入口与当前任务无关（见问题 P2-4）。</li>
+  </ul>
+  <div class="shots">
+    <figure><img src="audit-20261205/01-home.png" alt="首页" /><figcaption>首页发现流：日期索引卡片，信息分层清晰</figcaption></figure>
+    <figure><img src="audit-20261205/20-create-step1.png" alt="分步表单" /><figcaption>分步表单 2/6：进度条 + sticky 操作栏；头部略挤</figcaption></figure>
+    <figure><img src="audit-20261205/18-narrow-320.png" alt="320px 窄屏" /><figcaption>320px 窄屏：卡片转单列，无横向溢出</figcaption></figure>
+    <figure><img src="audit-20261205/19-desktop-1280.png" alt="桌面端" /><figcaption>1280px 桌面：640px 居中列，边界干净</figcaption></figure>
+  </div>
+</div>
+
+<h3>3.3 文字 · 4.7 <span class="tag p3">优秀</span></h3>
+<div class="card">
+  <ul>
+    <li class="good"><b>口吻精准适老：</b>「先认识一下您」「下次见面，在这里找回」「找到您所在的城市，看看大家的邀约」——尊重而不居高临下，无网络黑话、无 emoji 堆砌。</li>
+    <li class="good"><b>错误文案可执行：</b>「请填写活动名。」「请检查标出的内容，再继续。」错误即下一步指令；空状态都给出明确出路（「点右上角的城市入口…」）。</li>
+    <li class="good"><b>规则透明：</b>提议表态写清门槛与后果（「再有 1 位赞同即可通过」「结果确定前，您还可以改变想法」）；登录页诚实说明「目前不支持短信或邮箱找回」。</li>
+    <li>城市定位失败时头部直接显示「定位失败」作为城市名，容易被误读；「退出填写」与「返回」双标签切换合理但可更一致（见问题 P2-5）。</li>
+  </ul>
+  <div class="shots">
+    <figure><img src="audit-20261205/11-my-teams.png" alt="我的小队与提议表态" /><figcaption>提议表态：旧值删除线 + 新值强调，规则说明完整</figcaption></figure>
+    <figure><img src="audit-20261205/07-start.png" alt="发起页" /><figcaption>发起页：两个选项一句话说清差别</figcaption></figure>
+  </div>
+</div>
+
+<h3>3.4 排版 · 4.5 <span class="tag p3">优秀</span></h3>
+<div class="card">
+  <ul>
+    <li class="good">基准 18px（高于常见 16px，贴合中老年），层级稳定：1.55 / 1.3 / 1.11 / 1.0 / 0.89rem 五档复用全站。</li>
+    <li class="good">Noto Sans SC + 雅黑回退，字重 650–750 区间做强调而非纯字号跳跃；时间/日期/票数全部 <span class="code">tabular-nums</span>，集合时刻 2rem 大字号一眼可读。</li>
+    <li class="good">正文行高 1.6–1.7、标题 1.3–1.5；长文 <span class="code">overflow-wrap: anywhere</span> 防撑破；表单标题 <span class="code">text-wrap: pretty</span>。</li>
+    <li>大字模式下 <span class="code">meet-time</span> 收敛为 1.7rem（×36px ≈ 61px）有考虑；个别长标题折行后行距略紧，可在 200% 档再放宽 line-height。</li>
+  </ul>
+</div>
+
+<h3>3.5 颜色 · 4.8 <span class="tag p3">优秀</span></h3>
+<div class="card">
+  <p>暖纸体系（米纸 #FFFCF7 + 陶土橙 #A94718 + 深棕 #70330F）克制统一，单品牌色用在关键动作上。15 组实测对比度<b>全部通过 WCAG AA，13 组达到 AAA</b>：</p>
+  <table>
+    <tr><th>组合</th><th>用途</th><th>对比度</th><th>判定</th></tr>
+    <tr><td>#302E29 / #FFFCF7</td><td>正文</td><td class="num">13.25:1</td><td class="pass">AAA</td></tr>
+    <tr><td>#6A6055 / #FFFCF7·#FFF·#FFF0DE</td><td>次级文字（三底）</td><td class="num">5.49–6.15:1</td><td class="pass">AA/AAA</td></tr>
+    <tr><td>#A94718 / #FFFCF7·#FFF·#FFF0DE</td><td>品牌文字/链接</td><td class="num">5.21–5.83:1</td><td class="pass">AA/AAA</td></tr>
+    <tr><td>#FFF / #A94718</td><td>主按钮</td><td class="num">5.83:1</td><td class="pass">AA/AAA</td></tr>
+    <tr><td>#70330F / #FFF0DE</td><td>提示条</td><td class="num">8.65:1</td><td class="pass">AAA</td></tr>
+    <tr><td>#9C3110 / 白·纸</td><td>错误文字</td><td class="num">7.17–7.34:1</td><td class="pass">AAA</td></tr>
+    <tr><td>#94775F / 白（输入边框）</td><td>非文本控件</td><td class="num">4.15:1</td><td class="pass">≥3:1 达标</td></tr>
+    <tr><td>#6F3E13 / 纸（焦点环）</td><td>非文本焦点</td><td class="num">8.64:1</td><td class="pass">≥3:1 达标</td></tr>
+    <tr><td>#6A6055 / #EFE7DC（禁用）</td><td>禁用态</td><td class="num">5.01:1</td><td class="pass">豁免但达标</td></tr>
+  </table>
+  <ul>
+    <li>错误态不依赖单一颜色（红框 + 文字双通道），表单校验截图（20b）可证。</li>
+    <li>无深色模式（theme-color 固定浅色）。对目标用户可接受，列为机会项而非缺陷。</li>
+  </ul>
+</div>
+
+<h3>3.6 界面润色 · 4.3 <span class="tag p3">良好</span></h3>
+<div class="card">
+  <ul>
+    <li class="good">卡片、弹窗、按钮三态（hover/active/disabled）齐全；底部弹窗（inset 12px 圆角 + 深棕半透明遮罩）符合单手操作。</li>
+    <li class="good">示意图统一「示意图」角标，避免误导为真实照片——面向老年用户的诚实设计，值得保留。</li>
+    <li class="good">图片定宽定高防 CLS、懒加载 + async 解码；<span class="code">scrollbar-gutter: stable</span> 防抖。</li>
+    <li>日期卡 43×32px 缩略图信息价值低（看不清、纯装饰、还产生读屏噪音），建议移除或换更大尺寸（见问题 P2-2）。</li>
+    <li>加载屏仅一行文字，无骨架过渡；多步表单插画/视觉节奏可再加分（非缺陷）。</li>
+  </ul>
+  <div class="shots">
+    <figure><img src="audit-20261205/03-activity-full.png" alt="活动详情" /><figcaption>活动详情：会合点单选卡、识别特征说明</figcaption></figure>
+    <figure><img src="audit-20261205/15-manage.png" alt="本场管理" /><figcaption>本场管理：报名名单与核对动作分区明确</figcaption></figure>
+    <figure><img src="audit-20261205/02-city-modal.png" alt="城市选择弹窗" /><figcaption>城市选择：定位与手选双路径</figcaption></figure>
+    <figure><img src="audit-20261205/20b-create-errors.png" alt="表单校验" /><figcaption>校验错误：字段级红框 + 文字 + 汇总提示</figcaption></figure>
+  </div>
+</div>
+
+<h3>3.7 动态效果 · 4.6 <span class="tag p3">优秀</span></h3>
+<div class="card">
+  <ul>
+    <li class="good"><b>预算克制：</b>退出 100ms / 进入 160ms / 移动 240ms，位移仅 24px——「少量动效传达纵深，文字变化从不动画」的自述与实现一致。</li>
+    <li class="good"><b>方向语义：</b>View Transitions 区分前进（nav-forward 右进）、后退（nav-back 左进）、横向切换（淡入），头部与底栏不参与过渡避免跳动；React 19 <span class="code">startTransition + addTransitionType</span> 用法规范。</li>
+    <li class="good"><b>减少动态：</b><span class="code">prefers-reduced-motion</span> 下所有过渡与视图动画时长归零，全覆盖无遗漏。</li>
+    <li class="good">共享元素有意不做 morph（注释说明会与页面顺序揭示竞争），判断成熟。</li>
+    <li>加载态只有静态文字，无骨架屏或进度暗示，弱网下体感偏「卡住」（机会项）。</li>
+  </ul>
+</div>
+
+<h2>四、问题清单（按优先级）</h2>
+<div class="card">
+  <p class="muted">无 P0（阻断）与 P1（严重）项。以下为 P2 打磨项与 P3 机会项。</p>
+  <table>
+    <tr><th>级别</th><th>问题</th><th>证据 / 位置</th><th>建议</th></tr>
+    <tr>
+      <td><span class="tag p2">P2-1</span></td>
+      <td>首页标题品牌名重复「老友来 · 老友来」</td>
+      <td class="file">app/components/shell.tsx <span class="code">pageTitle("/")</span> 返回「老友来」后再次拼接</td>
+      <td>首页直接返回「附近的邀约」或让拼接逻辑对首页去重</td>
+    </tr>
+    <tr>
+      <td><span class="tag p2">P2-2</span></td>
+      <td>日期卡 43×32px 缩略图：视觉价值低 + 读屏噪音（alt="活动示意"）</td>
+      <td class="file">app/components/cards.tsx DateCard <span class="code">SharedImage</span>；截图 01-home</td>
+      <td>改为 <span class="code">alt=""</span>；视觉上去掉缩略图或放大到有信息量的尺寸</td>
+    </tr>
+    <tr>
+      <td><span class="tag p2">P2-3</span></td>
+      <td>匿名用户点「开始填写」才遇登录弹窗，填写门槛后置</td>
+      <td class="file">app/components/invitation-form.tsx <span class="code">advance()</span> 走 <span class="code">action.run</span> 登录门；截图 08c</td>
+      <td>intro 页提前一句「需要登录后才能发布」；或允许先填草稿、提交时再登录</td>
+    </tr>
+    <tr>
+      <td><span class="tag p2">P2-4</span></td>
+      <td>填写页头部拥挤：退出填写 + 页名 + 大字 + 城市，页名截断为「发起…」</td>
+      <td class="file">app/components/shell.tsx；截图 20-create-step1</td>
+      <td>composing 状态隐藏城市入口（与当前任务无关），把空间还给页名</td>
+    </tr>
+    <tr>
+      <td><span class="tag p2">P2-5</span></td>
+      <td>定位失败时头部城市位显示「定位失败」，易被误读为地点名</td>
+      <td class="file">app/components/header-controls.tsx 城市按钮文案分支</td>
+      <td>失败时显示「选择城市」+ 引导色，把「定位失败」放进弹窗错误区</td>
+    </tr>
+    <tr>
+      <td><span class="tag p2">P2-6</span></td>
+      <td>加载屏只有一行文字，弱网体感偏「卡住」</td>
+      <td class="file">app/root.tsx HydrateFallback</td>
+      <td>加最小骨架或品牌标识；配合已有的「正在打开附近的邀约…」</td>
+    </tr>
+    <tr>
+      <td><span class="tag p3">P3-1</span></td>
+      <td>无深色模式</td>
+      <td class="file">app/root.tsx theme-color 固定 #FFFCF7</td>
+      <td>机会项：老年用户夜间使用少，优先级低</td>
+    </tr>
+    <tr>
+      <td><span class="tag p3">P3-2</span></td>
+      <td>大字模式长标题折行行距略紧</td>
+      <td>截图 17-large-activity</td>
+      <td>200% 档标题 line-height 放宽至 1.4 左右</td>
+    </tr>
+  </table>
+</div>
+
+<h2>五、结论</h2>
+<div class="card">
+  <p>老友来客户端是一次<b>以目标用户为中心的合格交付</b>：可访问性不是事后补丁而是组件级默认（Field、Modal、Shell 三处把正确行为做成了必经之路）；颜色与排版全量超 WCAG AA；动效预算克制且尊重 <span class="code">prefers-reduced-motion</span>；文案口吻稳定、错误可执行。</p>
+  <p>剩余工作集中在<b>信息噪音的减法</b>（缩略图、填写页头部、标题重复）与<b>登录门槛的提前告知</b>。建议按 P2-1 → P2-3 → P2-4 顺序处理，均为一处改动即可闭环的小项。</p>
+</div>
+
+<footer>
+  <p>评估依据：WCAG 2.2 AA、stark web-design 质量基线（可访问性基线 / 动效预算 / 响应式约束）。截图与无障碍树原始数据：<span class="code file">docs/audit-20261205/</span>（17 屏 PNG + a11y-audit.json）。实测账号为种子数据，仅用于本地开发库。</p>
+</footer>
+
+</div>
+</body>
+</html>
