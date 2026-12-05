@@ -74,6 +74,8 @@ async function main() {
       "all persisted users, teams and activities have canonical UUIDs",
       [...users, ...teams, ...activities].every((x) => uuid.test(x.id)),
     );
+    // First pass can normalize legacy JSON fields; the second must be a no-op.
+    await migrateResourceIds(db);
     const before = await migrationSnapshot();
     await migrateResourceIds(db);
     check(
@@ -108,10 +110,11 @@ async function main() {
       (await call("/teams?pageSize=101")).status === 400 &&
         (await call("/activities?page=0")).status === 400,
     );
-    const publicTeam = await call(`/teams/${seedIds.team.chess}`);
+    const publicTeamId = first.body.data[0].id;
+    const publicTeam = await call(`/teams/${publicTeamId}`);
     check(
       "team detail uses UUID and keeps members private",
-      publicTeam.body.data.id === seedIds.team.chess &&
+      publicTeam.body.data.id === publicTeamId &&
         Object.keys(publicTeam.body.data.members).length === 0,
     );
     const publicUser = await call(`/users/${seedIds.user.lin}`);

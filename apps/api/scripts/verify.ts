@@ -382,17 +382,22 @@ async function main() {
         )
       ).status === 403,
     );
+    const trip = (await snapshot("", {city:"海口市"})).activities.find(a =>
+      a.allowDestination && a.placeLocation && a.destinationLocation &&
+      distance(a.placeLocation,a.destinationLocation)>1000,
+    );
+    assert(trip?.placeLocation && trip.destinationLocation, "Trip fixture with distinct endpoints");
     const origin = await snapshot("", {
-        coordinates: { latitude: 20.03, longitude: 110.309 },
+        coordinates: { latitude: trip.placeLocation.latitude, longitude: trip.placeLocation.longitude },
       }),
       destination = await snapshot("", {
-        coordinates: { latitude: 20.047, longitude: 110.263 },
+        coordinates: { latitude: trip.destinationLocation.latitude, longitude: trip.destinationLocation.longitude },
       });
     ok(
       "trip labels follow nearest real endpoint",
-      origin.activities.find((a) => a.id === activityId("coast"))?.nearby ===
+      origin.activities.find((a) => a.id === trip.id)?.nearby ===
         "origin" &&
-        destination.activities.find((a) => a.id === activityId("coast"))
+        destination.activities.find((a) => a.id === trip.id)
           ?.nearby === "destination",
     );
     const ids = origin.discoveryIds!,

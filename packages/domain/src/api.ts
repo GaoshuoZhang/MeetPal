@@ -28,16 +28,20 @@ export type CreateActivityInput = {
   place: string;
   placeLocation?: Venue;
   recognition: string;
+  recognitionAudio?: string;
   contactByPhone?: boolean;
   capacity: number;
   durationHours?: number;
   effort: string;
   cost: string;
+  costAudio?: string;
+  accessibility?: string[];
   trip?: {
     destination: string;
     destinationLocation?: Venue;
     arrival: string;
     recognition: string;
+  recognitionAudio?: string;
     allowDestination: boolean;
   };
 };

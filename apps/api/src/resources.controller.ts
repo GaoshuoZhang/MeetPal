@@ -220,6 +220,7 @@ export class ResourcesController {
         destinationLocation: p.trip?.destinationLocation,
         arrival: p.trip?.arrival || "",
         destinationRecognition: p.trip?.recognition || "",
+        destinationRecognitionAudio: p.trip?.recognitionAudio,
         allowDestination: p.trip?.allowDestination || false,
       };
     const result = await this.command(req, "publish", [draft]);

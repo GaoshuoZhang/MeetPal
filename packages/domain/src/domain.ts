@@ -1,4 +1,4 @@
-import { cycleLabel, nextDates, timestamp, validDate } from "./calendar";
+import { cycleLabel, nextDates, timestamp, validDate, localDate } from "./calendar";
 import type {
   Activity,
   Database,
@@ -38,9 +38,23 @@ function sameValue(a: unknown, b: unknown) {
 export const activityState = (a: Activity, now: string) =>
   a.status !== "open"
     ? a.status
+    : a.date < localDate(now)
+      ? "ended"
     : timestamp(a.date, a.time) <= Date.parse(now)
       ? "started"
       : "upcoming";
+// Close elapsed dates without guessing whether an unmarked resident attended.
+export function endPastActivities(db: Database) {
+  let count = 0;
+  for (const activity of db.activities) {
+    if (activity.status === "open" && activity.date < localDate(db.now)) {
+      activity.status = "ended";
+      activity.version++;
+      count++;
+    }
+  }
+  return count;
+}
 export const statusLabel = (a: Activity, now: string) =>
   ({
     open: "尚未开始",
@@ -294,7 +308,15 @@ export function cannotAttend(db: Database, id: string) {
       "CONFLICT",
       "暂时不能更改参加情况，请核对活动安排和到场记录。",
     );
+  if (r.attendance === "unavailable") return;
   r.attendance = "unavailable";
+  announce(
+    db,
+    [a.hostId],
+    "有参与者告知今天来不了",
+    `${db.names?.[user] || "一位参与者"}告知今天无法参加「${a.title}」。请查看报名与到场名单。`,
+    `/manage/activities/${a.id}`,
+  );
 }
 export function markAttendance(
   db: Database,
@@ -430,7 +452,11 @@ export function validateTime(date: string, time: string, now: string) {
   )
     throw new Error("请选择未来的日期和开始时间。");
 }
+export const validInvitationTitle = (title: string) =>
+  Array.from(title.trim()).reduce((length, character) =>
+    length + (/\p{Script=Han}/u.test(character) ? 2 : 1), 0) >= 4;
 export function validatePlan(p: TeamPlan) {
+  if (!validInvitationTitle(p.title)) throw new Error("名称至少2个汉字");
   if (!p.title.trim() || !p.place.trim())
     throw new Error("请填写小队名和集合地点。");
   if (!validTime(p.time)) throw new Error("请选择开始时间。");
@@ -448,6 +474,7 @@ export function publish(db: Database, d: Draft) {
   const user = requireUser(db);
   const key = `${user}:${d.id}`;
   if (db.published[key]) return db.published[key];
+  if (!validInvitationTitle(d.title)) throw new Error("名称至少2个汉字");
   const id = crypto.randomUUID();
   if (d.kind === "team") {
     const plan = {
@@ -500,6 +527,7 @@ export function publish(db: Database, d: Draft) {
       place: d.place.trim(),
       placeLocation: d.placeLocation,
       recognition: d.recognition.trim(),
+      recognitionAudio: d.recognitionAudio,
       contactByPhone: !!d.contactByPhone,
       art: d.trip ? "coast" : "walk",
       distance: 0,
@@ -507,6 +535,8 @@ export function publish(db: Database, d: Draft) {
       capacity: +d.capacity,
       durationHours: parseDuration(d.duration),
       cost: d.cost.trim(),
+      costAudio: d.costAudio,
+      accessibility: d.accessibility,
       effort: d.effort.trim(),
       allowDestination: d.trip && d.allowDestination,
       destination: d.trip ? d.destination.trim() : undefined,
@@ -515,6 +545,7 @@ export function publish(db: Database, d: Draft) {
       destinationRecognition: d.trip
         ? d.destinationRecognition.trim()
         : undefined,
+      destinationRecognitionAudio: d.trip ? d.destinationRecognitionAudio : undefined,
       registrations: {},
       status: "open",
       version: 1,
@@ -543,4 +574,12 @@ export function updateActivityCover(db: Database, id: string, cover: string) {
   const activity = requireHost(db, id);
   activity.cover = cover;
   activity.version++;
+}
+
+export function readNotices(db: Database, ids: string[]) {
+  const user = db.identity;
+  if (!user) throw new DomainError("UNAUTHENTICATED", "请先登录。");
+  for (const notice of db.notices) {
+    if (notice.userId === user && ids.includes(notice.id) && !notice.readAt) notice.readAt = db.now;
+  }
 }

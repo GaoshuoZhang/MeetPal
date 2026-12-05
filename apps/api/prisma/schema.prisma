@@ -143,3 +143,11 @@ model CoverImage {
   createdAt DateTime @default(now())
   @@index([ownerId])
 }
+model VoiceClip {
+  id String @id @db.VarChar(36)
+  ownerId String @db.VarChar(64)
+  mime String @db.VarChar(40)
+  data Bytes @db.LongBlob
+  createdAt DateTime @default(now())
+  @@index([ownerId])
+}

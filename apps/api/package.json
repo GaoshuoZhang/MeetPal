@@ -13,7 +13,7 @@
     "test:location": "tsx --test scripts/location.test.ts",
     "test:maps": "tsx --test scripts/amap.test.ts scripts/drafts-contact.test.ts scripts/location.test.ts",
     "test:maps:live": "tsx scripts/check-amap-live.ts",
-    "test:auth": "tsx --test scripts/phone-auth.test.ts scripts/resident-accounts.test.ts"
+    "test:auth": "tsx --test scripts/phone-auth.test.ts scripts/resident-accounts.test.ts scripts/attendee-phones.test.ts"
   },
   "dependencies": {
     "@alicloud/dypnsapi20170525": "^3.0.0",

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { supportedCity } from "@meetpal/domain";
+import { supportedCity, validInvitationTitle } from "@meetpal/domain";
 const text = (max = 120) => z.string().trim().min(1).max(max);
 const cityName = text(80).transform((value, ctx) => {
   const city = supportedCity(value);
@@ -39,9 +39,12 @@ export const regions = z
     }),
   )
   .max(4);
+export const voice = z.string().regex(/^$|^\/api\/v1\/voices\/[a-f0-9-]{36}$/);
+export const accessibility = z.array(z.enum(["轮椅友好","拐杖友好","视障友好","听障友好","其它残障友好"])).max(5).optional();
 export const cover = z.string().regex(/^$|^\/api\/v1\/covers\/[a-f0-9-]{36}$/);
+export const invitationTitle = text(60).refine(validInvitationTitle, "名称至少2个汉字");
 export const plan = z.object({
-  title: text(60),
+  title: invitationTitle,
   description: z.string().max(500),
   cover: cover.optional(),
   place: text(),
@@ -55,20 +58,25 @@ export const draftInput = plan.extend({
   kind: z.enum(["team", "activity"]),
   date: z.string().max(10),
   recognition: z.string().max(120),
+  recognitionAudio: voice.optional(),
   contactByPhone: z.boolean().optional(),
   capacity: z.string().max(2),
   duration: z.string().max(8),
   effort: z.string().max(120),
   cost: z.string().max(120),
+  costAudio: voice.optional(),
+  accessibility,
   trip: z.boolean(),
   destination: z.string().max(120),
   destinationLocation: venue.optional(),
   arrival: z.string().max(5),
   destinationRecognition: z.string().max(120),
+  destinationRecognitionAudio: voice.optional(),
   allowDestination: z.boolean(),
   version: z.number().int().positive().optional(),
 });
 export const commands = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("readNotices"), args: z.tuple([z.array(id).max(100)]) }),
   z.object({ action: z.literal("updateActivityCover"), args: z.tuple([id, cover]) }),
   z.object({ action: z.literal("joinTeam"), args: z.tuple([id, z.boolean()]) }),
   z.object({

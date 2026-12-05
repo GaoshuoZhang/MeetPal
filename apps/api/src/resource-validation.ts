@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { plan, venue, cover } from "./validation";
+import { plan, venue, cover, voice, accessibility, invitationTitle } from "./validation";
 import type {
   CreateActivityInput,
   CreateTeamInput,
@@ -15,7 +15,7 @@ export const teamPatch: z.ZodType<TeamPatchInput> = plan
   .refine((p) => Object.keys(p).length > 1, "请填写需要修改的资料。");
 export const createActivity: z.ZodType<CreateActivityInput> = z
   .object({
-    title: text(60),
+    title: invitationTitle,
     description: text(500),
     cover: cover.optional(),
     date: z.iso.date(),
@@ -23,17 +23,21 @@ export const createActivity: z.ZodType<CreateActivityInput> = z
     place: text(),
     placeLocation: venue.optional(),
     recognition: z.string().max(120),
+    recognitionAudio: voice.optional(),
     contactByPhone: z.boolean().optional(),
     capacity: z.number().int().min(0).max(99),
     durationHours: z.number().positive().max(999).optional(),
     effort: text(),
     cost: text(),
+    costAudio: voice.optional(),
+    accessibility,
     trip: z
       .object({
         destination: text(),
         destinationLocation: venue.optional(),
         arrival: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
         recognition: z.string().max(120),
+    recognitionAudio: voice.optional(),
         allowDestination: z.boolean(),
       })
       .strict()

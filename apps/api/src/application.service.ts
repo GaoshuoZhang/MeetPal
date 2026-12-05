@@ -58,6 +58,11 @@ export class ApplicationService {
         for (const id of Object.keys(a.registrations)) allowedNames.add(id);
         return a;
       });
+    const attendeeIds = [...new Set(state.activities.filter(a => a.hostId === identity && identity).flatMap(a => Object.keys(a.registrations)))];
+    const attendees = attendeeIds.length ? await client.user.findMany({
+      where: { id: { in: attendeeIds }, role: "resident" }, select: { id: true, phone: true },
+    }) : [];
+    state.attendeePhones = Object.fromEntries(attendees.flatMap(u => u.phone ? [[u.id, maskPhone(u.phone)!]] : []));
     state.proposals = state.proposals
       .filter((p) =>
         state.teams.some((t) => t.id === p.teamId && t.members[identity]),
@@ -138,6 +143,7 @@ export class ApplicationService {
       }
       const state = await readState(tx, identity),
         before = structuredClone(state);
+        state.names = { [identity]: user.name };
       const first = command.args[0];
       if (typeof first === "string") {
         const entity =
@@ -167,6 +173,10 @@ export class ApplicationService {
       };
       if (command.action === "publish") {
         const d = command.args[0];
+        for (const url of [d.recognitionAudio, d.destinationRecognitionAudio, d.costAudio].filter(Boolean)) {
+          const clip = await tx.voiceClip.findUnique({ where: { id: url!.split("/").at(-1)! }, select: { ownerId: true } });
+          if (!clip || clip.ownerId !== identity) throw new ForbiddenException("请重新录制您自己的语音说明");
+        }
         checkVenue(d.place, d.placeLocation);
         if (d.trip) checkVenue(d.destination, d.destinationLocation);
         if (d.contactByPhone && !user.phone) throw new BadRequestException("请先在个人资料中绑定手机号，再开启电话联系。");

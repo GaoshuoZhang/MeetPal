@@ -77,6 +77,14 @@ async function main() {
       });
       return;
     }
+    if (mode === "end-day") {
+      for (const a of activities) {
+        const data = a.data as unknown as Activity;
+        if (!data.title.startsWith(fixture.title)) throw Error("Unexpected activity");
+        await client.activity.update({where:{id:a.id},data:{data:{...data,date:localDate(new Date(Date.now()-86400000).toISOString())}}});
+      }
+      return;
+    }
     if (mode !== "cleanup") throw Error("Unknown fixture action");
     const ids = [...activities, ...teams].map((x) => x.id);
     const tickets = await client.feedback.findMany({

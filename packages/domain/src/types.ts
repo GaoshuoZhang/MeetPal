@@ -64,16 +64,20 @@ export type Activity = {
   distance: number;
   hostId: string;
   recognition: string;
+  recognitionAudio?: string;
   contactByPhone?: boolean;
   /** 0 means unlimited registration. */
   capacity: number;
   durationHours?: number;
   effort: string;
   cost: string;
+  costAudio?: string;
+  accessibility?: string[];
   destination?: string;
   destinationLocation?: Venue;
   arrival?: string;
   destinationRecognition?: string;
+  destinationRecognitionAudio?: string;
   allowDestination: boolean;
   registrations: Record<string, Registration>;
   status: "open" | "ended" | "cancelled" | "not-held";
@@ -95,6 +99,7 @@ export type Proposal = {
   status: "pending" | "approved" | "rejected" | "stale";
 };
 export type Notice = {
+  readAt?: string;
   id: string;
   userId: string;
   title: string;
@@ -124,21 +129,26 @@ export type Draft = {
   kind: "team" | "activity";
   cycle: Cycle;
   recognition: string;
+  recognitionAudio?: string;
   contactByPhone?: boolean;
   capacity: string;
   duration: string;
   effort: string;
   cost: string;
+  costAudio?: string;
+  accessibility?: string[];
   trip: boolean;
   destination: string;
   destinationLocation?: Venue;
   arrival: string;
   destinationRecognition: string;
+  destinationRecognitionAudio?: string;
   allowDestination: boolean;
   version?: number;
 };
 export type Database = {
   names?: Record<string, string>;
+  attendeePhones?: Record<string, string>;
   geo?: {
     mode: "precise" | "ip" | "manual" | "none";
     city?: string;

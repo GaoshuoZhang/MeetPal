@@ -1,3 +1,5 @@
+import { VoicesController } from "./voices.controller";
+import { ActivityRolloverService } from "./activity-rollover.service";
 import { CoversController } from "./covers.controller";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import { GeoController } from "./geo.controller";
@@ -177,13 +179,14 @@ class ApiController {
   controllers: [
     GeoController,
     CoversController,
+    VoicesController,
     DraftsController,
     ApiController,
     ResourcesController,
     AccountController,
     ResidentsController,
   ],
-  providers: [DatabaseService, ApplicationService],
+  providers: [DatabaseService, ApplicationService, ActivityRolloverService],
 })
 class AppModule {}
 async function bootstrap() {

@@ -139,9 +139,11 @@ export async function writeState(
         update: { data: json(p) },
       });
   for (const n of after.notices)
-    if (!before.notices.some((x) => x.id === n.id))
-      await tx.notice.create({
-        data: { id: n.id, userId: n.userId, data: json(n) },
+    if (changed(before.notices.find((x) => x.id === n.id), n))
+      await tx.notice.upsert({
+        where: { id: n.id },
+        create: { id: n.id, userId: n.userId, data: json(n) },
+        update: { data: json(n) },
       });
   for (const f of after.feedback)
     if (!before.feedback.some((x) => x.id === f.id))
