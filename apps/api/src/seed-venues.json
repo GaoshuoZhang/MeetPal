@@ -1,0 +1,382 @@
+{
+  "provider": "高德地图 POI",
+  "verifiedAt": "2026-12-05T19:34:00.035Z",
+  "cities": {
+    "海口市": [
+      {
+        "id": "B038202BCV",
+        "name": "万绿园",
+        "address": "海南省海口市龙华区滨海大道38号",
+        "city": "海口市",
+        "province": "海南省",
+        "district": "龙华区",
+        "adcode": "460106",
+        "longitude": 110.313766,
+        "latitude": 20.033727,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B038202XMJ",
+        "name": "白沙门公园",
+        "address": "海南省海口市美兰区海甸六东路与人民大道交汇处",
+        "city": "海口市",
+        "province": "海南省",
+        "district": "美兰区",
+        "adcode": "460108",
+        "longitude": 110.335312,
+        "latitude": 20.071231,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B038200FFA",
+        "name": "海口人民公园",
+        "address": "海南省海口市龙华区中山街道公园路3号明星大厦附近",
+        "city": "海口市",
+        "province": "海南省",
+        "district": "龙华区",
+        "adcode": "460106",
+        "longitude": 110.343579,
+        "latitude": 20.034309,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B038202FHE",
+        "name": "世纪公园",
+        "address": "海南省海口市龙华区港湾路与世纪公园三横路交叉口东北120米",
+        "city": "海口市",
+        "province": "海南省",
+        "district": "龙华区",
+        "adcode": "460106",
+        "longitude": 110.318616,
+        "latitude": 20.044216,
+        "coordinateSystem": "gcj02"
+      }
+    ],
+    "三亚市": [
+      {
+        "id": "B03830MO50",
+        "name": "白鹭公园",
+        "address": "海南省三亚市吉阳区凤凰路88号(三亚世纪山水酒店附近)",
+        "city": "三亚市",
+        "province": "海南省",
+        "district": "吉阳区",
+        "adcode": "460203",
+        "longitude": 109.51943,
+        "latitude": 18.248038,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B03830MO5B",
+        "name": "海月广场",
+        "address": "海南省三亚市天涯区迎宾路九号",
+        "city": "三亚市",
+        "province": "海南省",
+        "district": "天涯区",
+        "adcode": "460204",
+        "longitude": 109.494467,
+        "latitude": 18.259085,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0FFIJUBD4",
+        "name": "金鸡岭桥头公园",
+        "address": "海南省三亚市天涯区河西区街道农垦医院后面",
+        "city": "三亚市",
+        "province": "海南省",
+        "district": "天涯区",
+        "adcode": "460204",
+        "longitude": 109.49617,
+        "latitude": 18.273249,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0L3H79CFM",
+        "name": "椰梦长廊灯塔",
+        "address": "海南省三亚市天涯区",
+        "city": "三亚市",
+        "province": "海南省",
+        "district": "天涯区",
+        "adcode": "460204",
+        "longitude": 109.371357,
+        "latitude": 18.283847,
+        "coordinateSystem": "gcj02"
+      }
+    ],
+    "儋州市": [
+      {
+        "id": "B0FFLJV61W",
+        "name": "儋州东坡文化旅游区",
+        "address": "海南省儋州市儋州市中和镇吉贝路",
+        "city": "儋州市",
+        "province": "海南省",
+        "district": "儋州市",
+        "adcode": "460400",
+        "longitude": 109.356327,
+        "latitude": 19.737875,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B03250LQ1K",
+        "name": "儋州文化广场",
+        "address": "海南省儋州市儋州市那大镇国盛路附近",
+        "city": "儋州市",
+        "province": "海南省",
+        "district": "儋州市",
+        "adcode": "460400",
+        "longitude": 109.588874,
+        "latitude": 19.535235,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0FFF360N1",
+        "name": "儋州云月湖公园",
+        "address": "海南省儋州市儋州市那大镇西南六公里处",
+        "city": "儋州市",
+        "province": "海南省",
+        "district": "儋州市",
+        "adcode": "460400",
+        "longitude": 109.515654,
+        "latitude": 19.49646,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0325003ZN",
+        "name": "东坡书院",
+        "address": "海南省儋州市儋州市解放街06号",
+        "city": "儋州市",
+        "province": "海南省",
+        "district": "儋州市",
+        "adcode": "460400",
+        "longitude": 109.357172,
+        "latitude": 19.740701,
+        "coordinateSystem": "gcj02"
+      }
+    ],
+    "文昌市": [
+      {
+        "id": "B07650LUIU",
+        "name": "文昌公园",
+        "address": "海南省文昌市文昌市文新南里7号",
+        "city": "文昌市",
+        "province": "海南省",
+        "district": "文昌市",
+        "adcode": "469005",
+        "longitude": 110.755792,
+        "latitude": 19.616819,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B07650M00S",
+        "name": "文南老街",
+        "address": "海南省文昌市文昌市城新里与文南路交叉口",
+        "city": "文昌市",
+        "province": "海南省",
+        "district": "文昌市",
+        "adcode": "469005",
+        "longitude": 110.752822,
+        "latitude": 19.615006,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B07650LU25",
+        "name": "石头公园",
+        "address": "海南省文昌市文昌市龙楼镇",
+        "city": "文昌市",
+        "province": "海南省",
+        "district": "文昌市",
+        "adcode": "469005",
+        "longitude": 111.035901,
+        "latitude": 19.639504,
+        "coordinateSystem": "gcj02"
+      }
+    ],
+    "琼海市": [
+      {
+        "id": "B0FFKBFL96",
+        "name": "万泉河景区",
+        "address": "海南省琼海市琼海市万泉河路13号",
+        "city": "琼海市",
+        "province": "海南省",
+        "district": "琼海市",
+        "adcode": "469002",
+        "longitude": 110.454529,
+        "latitude": 19.248594,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0J6VA8I5S",
+        "name": "琼海市文化体育中心",
+        "address": "海南省琼海市琼海市万泉河小区南侧270米",
+        "city": "琼海市",
+        "province": "海南省",
+        "district": "琼海市",
+        "adcode": "469002",
+        "longitude": 110.463941,
+        "latitude": 19.214239,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0766003XK",
+        "name": "博鳌亚洲论坛永久会址景区",
+        "address": "海南省琼海市琼海市博鳌镇远洋大道1号东屿岛",
+        "city": "琼海市",
+        "province": "海南省",
+        "district": "琼海市",
+        "adcode": "469002",
+        "longitude": 110.576825,
+        "latitude": 19.144472,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0FFHOPBY1",
+        "name": "中国(海南)南海博物馆",
+        "address": "海南省琼海市琼海市博物馆路1号",
+        "city": "琼海市",
+        "province": "海南省",
+        "district": "琼海市",
+        "adcode": "469002",
+        "longitude": 110.607128,
+        "latitude": 19.22857,
+        "coordinateSystem": "gcj02"
+      }
+    ],
+    "万宁市": [
+      {
+        "id": "B0FFG7IKU4",
+        "name": "人民公园",
+        "address": "海南省万宁市万宁市万州大道万利隆花园附近",
+        "city": "万宁市",
+        "province": "海南省",
+        "district": "万宁市",
+        "adcode": "469006",
+        "longitude": 110.393298,
+        "latitude": 18.812105,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0G3LDG8DJ",
+        "name": "东山岭文化旅游区-海峰亭",
+        "address": "海南省万宁市万宁市东山岭内(西侧)",
+        "city": "万宁市",
+        "province": "海南省",
+        "district": "万宁市",
+        "adcode": "469006",
+        "longitude": 110.425954,
+        "latitude": 18.803119,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B076A0LQGP",
+        "name": "兴隆热带植物园",
+        "address": "海南省万宁市万宁市兴隆镇",
+        "city": "万宁市",
+        "province": "海南省",
+        "district": "万宁市",
+        "adcode": "469006",
+        "longitude": 110.197672,
+        "latitude": 18.735501,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B076A00310",
+        "name": "石梅湾",
+        "address": "海南省万宁市万宁市滨海路1号",
+        "city": "万宁市",
+        "province": "海南省",
+        "district": "万宁市",
+        "adcode": "469006",
+        "longitude": 110.27209,
+        "latitude": 18.661922,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B076A0030Z",
+        "name": "日月湾海门游览区",
+        "address": "海南省万宁市万宁市日月湾",
+        "city": "万宁市",
+        "province": "海南省",
+        "district": "万宁市",
+        "adcode": "469006",
+        "longitude": 110.216248,
+        "latitude": 18.628143,
+        "coordinateSystem": "gcj02"
+      }
+    ],
+    "东方市": [
+      {
+        "id": "B03270000J",
+        "name": "鱼鳞洲",
+        "address": "海南省东方市东方市东方市",
+        "city": "东方市",
+        "province": "海南省",
+        "district": "东方市",
+        "adcode": "469007",
+        "longitude": 108.617239,
+        "latitude": 19.097793,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0FFKYMO9S",
+        "name": "东方市文化广场",
+        "address": "海南省东方市东方市园林中路与二环南路东十二巷交叉口南180米",
+        "city": "东方市",
+        "province": "海南省",
+        "district": "东方市",
+        "adcode": "469007",
+        "longitude": 108.673542,
+        "latitude": 19.098183,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B0FFG9HC7W",
+        "name": "东方市体育馆",
+        "address": "海南省东方市东方市东海路东2巷1-1号",
+        "city": "东方市",
+        "province": "海南省",
+        "district": "东方市",
+        "adcode": "469007",
+        "longitude": 108.655488,
+        "latitude": 19.099708,
+        "coordinateSystem": "gcj02"
+      }
+    ],
+    "五指山市": [
+      {
+        "id": "B0FFFYEGEU",
+        "name": "三月三广场",
+        "address": "海南省五指山市五指山市国兴路7号西北方向100米",
+        "city": "五指山市",
+        "province": "海南省",
+        "district": "五指山市",
+        "adcode": "469001",
+        "longitude": 109.51677,
+        "latitude": 18.775796,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B076900011",
+        "name": "海南省民族博物馆",
+        "address": "海南省五指山市五指山市泰翡路5号",
+        "city": "五指山市",
+        "province": "海南省",
+        "district": "五指山市",
+        "adcode": "469001",
+        "longitude": 109.523016,
+        "latitude": 18.781289,
+        "coordinateSystem": "gcj02"
+      },
+      {
+        "id": "B07690LIEL",
+        "name": "五指山革命根据地纪念园",
+        "address": "海南省五指山市五指山市",
+        "city": "五指山市",
+        "province": "海南省",
+        "district": "五指山市",
+        "adcode": "469001",
+        "longitude": 109.474519,
+        "latitude": 18.925616,
+        "coordinateSystem": "gcj02"
+      }
+    ]
+  }
+}
