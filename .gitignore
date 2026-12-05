@@ -9,3 +9,7 @@ apps/api/src/generated/
 *.log
 .seed-accounts.json
 /artifacts/
+.screenshots/
+/*.sql
+/*.sql.gz
+/backups/
