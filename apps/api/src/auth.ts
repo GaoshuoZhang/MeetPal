@@ -1,3 +1,4 @@
+import { locked } from "./repository";
 import { randomBytes, scrypt, timingSafeEqual, createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { networkInterfaces } from "node:os";
@@ -15,7 +16,8 @@ export async function hashPassword(password: string) {
   const hash = (await derive(password, salt, 64)) as Buffer;
   return `${salt}:${hash.toString("hex")}`;
 }
-export async function verifyPassword(password: string, stored: string) {
+export async function verifyPassword(password: string, stored: string | null) {
+  if (!stored) return false;
   const [salt, expected] = stored.split(":");
   const actual = (await derive(password, salt, 64)) as Buffer;
   const hash = Buffer.from(expected, "hex");
@@ -63,15 +65,23 @@ export async function newSession(
   res: Response,
   userId: string,
   admin: boolean,
+  expectedAuthVersion?: number,
 ) {
   const token = randomBytes(32).toString("hex");
   const ttl = admin ? 8 * 3600 : 7 * 86400;
-  await client.session.create({
-    data: {
-      token: digest(token),
-      userId,
-      expiresAt: new Date(Date.now() + ttl * 1000),
-    },
+  await locked(client, async (tx) => {
+    if (expectedAuthVersion !== undefined) {
+      const user = await tx.user.findUnique({ where: { id: userId } });
+      if (!user || user.disabled || user.authVersion !== expectedAuthVersion)
+        throw new UnauthorizedException("账号信息已变化，请重新登录。");
+    }
+    await tx.session.create({
+      data: {
+        token: digest(token),
+        userId,
+        expiresAt: new Date(Date.now() + ttl * 1000),
+      },
+    });
   });
   res.cookie(cookieName(admin), token, {
     httpOnly: true,

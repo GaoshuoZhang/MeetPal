@@ -1,6 +1,11 @@
 import type { Cycle } from "./types";
 
 const DAY = 86_400_000;
+export function compareStartTimes(a: number, b: number, now: number) {
+  const pastA = a < now,
+    pastB = b < now;
+  return Number(pastA) - Number(pastB) || (pastA ? b - a : a - b);
+}
 const lunar = new Intl.DateTimeFormat("en-u-ca-chinese", {
   timeZone: "Asia/Shanghai",
   day: "numeric",

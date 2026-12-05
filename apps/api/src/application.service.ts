@@ -1,3 +1,4 @@
+import { maskPhone } from "./resident-accounts";
 import { createHash } from "node:crypto";
 import {
   Injectable,
@@ -10,11 +11,12 @@ import {
   HttpException,
 } from "@nestjs/common";
 import * as domain from "@meetpal/domain";
-import type { Database, Place } from "@meetpal/domain";
+import type { Database, Venue } from "@meetpal/domain";
 import { DatabaseService } from "./database.service";
 import { locked, readState, writeState, json } from "./repository";
 import { commands, opsAction, snapshotInput } from "./validation";
 import { locate } from "./location";
+import { publicSettings } from "./settings";
 
 @Injectable()
 export class ApplicationService {
@@ -22,14 +24,13 @@ export class ApplicationService {
   async snapshot(identity: string, raw: unknown, ip: string) {
     const input = snapshotInput.parse(raw);
     const client = this.database.client;
-    const [state, places, users] = await Promise.all([
+    const [state, users] = await Promise.all([
       client.$transaction((tx) => readState(tx, identity), {
         isolationLevel: "RepeatableRead",
       }),
-      client.place.findMany(),
       client.user.findMany({ select: { id: true, name: true, role: true } }),
     ]);
-    await locate(state, places, input, ip);
+    await locate(state, input);
     const allowedNames = new Set<string>([identity]);
     state.teams = state.teams
       .filter((t) => !t.hidden || !!t.members[identity])
@@ -83,8 +84,25 @@ export class ApplicationService {
         .filter((u) => allowedNames.has(u.id) && u.role === "resident")
         .map((u) => [u.id, u.name]),
     );
-    state.places = places.filter((p) => p.active);
-    state.placeCities = Object.fromEntries(places.map((p) => [p.name, p.city]));
+
+    const [profile, config] = await Promise.all([
+      identity
+        ? client.user.findUnique({
+            where: { id: identity },
+            select: {
+              id: true,
+              name: true,
+              phone: true,
+              avatar: true,
+              isDemo: true,
+            },
+          })
+        : null,
+      publicSettings(client),
+    ]);
+    if (profile)
+      state.profile = { ...profile, avatar: profile.avatar || "sun" };
+    state.settings = config;
     return state;
   }
   async command(identity: string, raw: unknown) {
@@ -144,17 +162,20 @@ export class ApplicationService {
         )
           throw new ForbiddenException("这份邀约已暂停，请稍后再来查看。");
       }
-      const places = await tx.place.findMany({ where: { active: true } });
-      const checkPlace = (name: string) => {
-        if (!places.some((p) => p.name === name))
-          throw new BadRequestException("请从可用公共地点中选择。");
+      const checkVenue = (name: string, venue?: Venue) => {
+        if (!venue || venue.name !== name) throw new BadRequestException("请搜索并选择地点。");
       };
       if (command.action === "publish") {
-        checkPlace(command.args[0].place);
-        if (command.args[0].trip) checkPlace(command.args[0].destination);
+        const d = command.args[0];
+        checkVenue(d.place, d.placeLocation);
+        if (d.trip) checkVenue(d.destination, d.destinationLocation);
+        if (d.contactByPhone && !user.phone) throw new BadRequestException("请先在个人资料中绑定手机号，再开启电话联系。");
       }
-      if (command.action === "editTeam") checkPlace(command.args[1].place);
-      if (command.action === "reschedule") checkPlace(command.args[3]);
+      if (command.action === "editTeam") checkVenue(command.args[1].place, command.args[1].placeLocation);
+      if (command.action === "reschedule") {
+        const original = state.activities.find(a => a.id === command.args[0]);
+        checkVenue(command.args[3], command.args[7] || (original?.place === command.args[3] ? original.placeLocation : undefined));
+      }
       let result: unknown;
       try {
         // Every allowed command has its own tuple schema; the browser cannot submit state.
@@ -180,6 +201,10 @@ export class ApplicationService {
           where: { key: `${identity}:${command.args[0].id}` },
           data: { requestHash },
         });
+      if (command.action === "publish") {
+        const saved = await tx.invitationDraft.findMany({where:{userId:identity}});
+        for (const row of saved) if ((row.data as {id?:string}).id === command.args[0].id) await tx.invitationDraft.delete({where:{userId_slot:{userId:identity,slot:row.slot}}});
+      }
       await tx.audit.create({
         data: {
           actorId: identity,
@@ -200,6 +225,8 @@ export class ApplicationService {
           select: {
             id: true,
             username: true,
+            phone: true,
+            isDemo: true,
             name: true,
             disabled: true,
             createdAt: true,
@@ -208,8 +235,15 @@ export class ApplicationService {
         });
         return {
           ...state,
-          users,
-          places: await tx.place.findMany(),
+          users: users.map(({ phone, username, ...u }) => ({
+            ...u,
+            username: phone
+              ? maskPhone(phone)
+              : /^1[3-9]\d{9}$/.test(username)
+                ? maskPhone(username)
+                : username,
+            phoneMasked: maskPhone(phone),
+          })),
           feedback: await tx.feedback.findMany({
             orderBy: { createdAt: "desc" },
           }),
@@ -299,27 +333,6 @@ export class ApplicationService {
           title: "您的反馈已有回复",
           body: input.response,
           href: `/me/records/${ticket.activityId}`,
-        });
-      } else {
-        const { action, id, ...data } = input;
-        if (id) {
-          const old = await tx.place.findUnique({ where: { id } });
-          if (!old) throw new NotFoundException("地点不存在。");
-          if (
-            old.name !== data.name &&
-            (before.teams.some((t) => t.place === old.name) ||
-              before.activities.some(
-                (a) => a.place === old.name || a.destination === old.name,
-              ))
-          )
-            throw new BadRequestException(
-              "该地点已有活动或小队使用，请保留名称；可停用后新增地点。",
-            );
-        }
-        await tx.place.upsert({
-          where: { id: targetId },
-          create: { id: targetId, ...data },
-          update: data,
         });
       }
       await writeState(tx, before, after);

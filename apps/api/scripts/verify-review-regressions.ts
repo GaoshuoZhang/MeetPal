@@ -36,16 +36,6 @@ async function main() {
     console.log(
       "PASS repeat migration preserves place audit IDs and repairs previously converted IDs",
     );
-    await client.place.create({
-      data: {
-        id: placeId,
-        name: placeName,
-        city: "上海市",
-        latitude: 31.23,
-        longitude: 121.47,
-        active: false,
-      },
-    });
     await client.team.create({
       data: {
         id: teamId,
@@ -55,6 +45,7 @@ async function main() {
           title: "城市标识回归",
           description: "",
           place: placeName,
+          placeLocation: {id:placeId,name:placeName,address:placeName,city:"上海市",latitude:31.23,longitude:121.47,adcode:"310000",coordinateSystem:"gcj02"},
           time: "09:00",
           cycle: { kind: "daily", calendar: "solar", days: [] },
           art: "tea",
@@ -72,10 +63,10 @@ async function main() {
       "127.0.0.1",
     );
     assert(snapshot.discoveryIds?.includes(teamId));
-    assert.equal(snapshot.placeCities?.[placeName], "上海市");
-    assert(!snapshot.places?.some((p) => p.id === placeId));
+    assert.equal(snapshot.teams.find(t => t.id === teamId)?.placeLocation?.city, "上海市");
+    assert(!("places" in snapshot));
     console.log(
-      "PASS inactive places retain invitation city without becoming selectable",
+      "PASS embedded venue retains invitation city without a public catalogue",
     );
     const ops = await service.operations();
     assert.equal(ops.names[userId("admin")], "系统管理员");
@@ -86,7 +77,6 @@ async function main() {
   } finally {
     await client.audit.deleteMany({ where: { id: { in: auditIds } } });
     await client.team.deleteMany({ where: { id: teamId } });
-    await client.place.deleteMany({ where: { id: placeId } });
     await database.onModuleDestroy();
   }
 }

@@ -1,3 +1,21 @@
+export type Region = {
+  name: string;
+  adcode: string;
+  level: "province" | "city" | "district" | "street";
+};
+export type Venue = {
+  id: string;
+  name: string;
+  address: string;
+  city: string;
+  province?: string;
+  district?: string;
+  township?: string;
+  adcode: string;
+  latitude: number;
+  longitude: number;
+  coordinateSystem: "gcj02" | "wgs84";
+};
 export type Art = "chess" | "walk" | "fishing" | "coast";
 export type LocationMode = "normal" | "ip" | "none";
 export type Cycle = {
@@ -9,6 +27,7 @@ export type TeamPlan = {
   title: string;
   description: string;
   place: string;
+  placeLocation?: Venue;
   time: string;
   cycle: Cycle;
 };
@@ -39,14 +58,17 @@ export type Activity = {
   date: string;
   time: string;
   place: string;
+  placeLocation?: Venue;
   distance: number;
   hostId: string;
   recognition: string;
+  contactByPhone?: boolean;
   capacity: number;
   durationHours?: number;
   effort: string;
   cost: string;
   destination?: string;
+  destinationLocation?: Venue;
   arrival?: string;
   destinationRecognition?: string;
   allowDestination: boolean;
@@ -92,17 +114,20 @@ export type Draft = {
   title: string;
   description: string;
   place: string;
+  placeLocation?: Venue;
   time: string;
   date: string;
   kind: "team" | "activity";
   cycle: Cycle;
   recognition: string;
+  contactByPhone?: boolean;
   capacity: string;
   duration: string;
   effort: string;
   cost: string;
   trip: boolean;
   destination: string;
+  destinationLocation?: Venue;
   arrival: string;
   destinationRecognition: string;
   allowDestination: boolean;
@@ -110,18 +135,31 @@ export type Draft = {
 };
 export type Database = {
   names?: Record<string, string>;
-  places?: Place[];
-  placeCities?: Record<string, string>;
   geo?: {
     mode: "precise" | "ip" | "manual" | "none";
     city?: string;
     message?: string;
+    scope?: Region[];
   };
   discoveryIds?: string[];
+  discoveryCity?: string;
   availableCities?: string[];
   discoveryFallback?: "nearest" | "time";
   schema: 1;
   identity: string;
+  profile?: {
+    id: string;
+    name: string;
+    phone: string | null;
+    avatar: string;
+    isDemo: boolean;
+  };
+  settings?: {
+    appName: string;
+    registrationEnabled: boolean;
+    demoLoginEnabled: boolean;
+    demoAccounts?: { id: string; name: string }[];
+  };
   now: string;
   location: LocationMode;
   largeText: boolean;
@@ -132,12 +170,4 @@ export type Database = {
   feedback: Feedback[];
   drafts: Record<string, Draft>;
   published: Record<string, string>;
-};
-export type Place = {
-  id: string;
-  name: string;
-  city: string;
-  latitude: number;
-  longitude: number;
-  active: boolean;
 };

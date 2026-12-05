@@ -17,25 +17,50 @@ const cycle = z.object({
   calendar: z.enum(["solar", "lunar"]),
   days: z.array(z.number().int().min(0).max(31)).max(31),
 });
+export const venue = z.object({
+  id: text(100),
+  name: text(),
+  address: z.string().max(500),
+  city: cityName,
+  province: z.string().max(80).optional(),
+  district: z.string().max(80).optional(),
+  township: z.string().max(80).optional(),
+  adcode: z.string().regex(/^\d{6,12}$/),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  coordinateSystem: z.enum(["gcj02", "wgs84"]),
+});
+export const regions = z
+  .array(
+    z.object({
+      name: text(80),
+      adcode: z.string().regex(/^\d{6,12}$/),
+      level: z.enum(["province", "city", "district", "street"]),
+    }),
+  )
+  .max(4);
 export const plan = z.object({
   title: text(60),
   description: z.string().max(500),
   place: text(),
+  placeLocation: venue.optional(),
   time,
   cycle,
 });
-const draft = plan.extend({
+export const draftInput = plan.extend({
   id,
   step: z.number().int().min(0).max(20),
   kind: z.enum(["team", "activity"]),
   date: z.string().max(10),
   recognition: z.string().max(120),
+  contactByPhone: z.boolean().optional(),
   capacity: z.string().max(2),
   duration: z.string().max(8),
   effort: z.string().max(120),
   cost: z.string().max(120),
   trip: z.boolean(),
   destination: z.string().max(120),
+  destinationLocation: venue.optional(),
   arrival: z.string().max(5),
   destinationRecognition: z.string().max(120),
   allowDestination: z.boolean(),
@@ -79,10 +104,11 @@ export const commands = z.discriminatedUnion("action", [
       text(500),
       z.string().max(8),
       z.string().max(5),
+      venue.optional(),
     ]),
   }),
   z.object({ action: z.literal("feedback"), args: z.tuple([id, text(1000)]) }),
-  z.object({ action: z.literal("publish"), args: z.tuple([draft]) }),
+  z.object({ action: z.literal("publish"), args: z.tuple([draftInput]) }),
 ]);
 export const credentials = z.object({
   username: text(64).regex(/^[a-zA-Z0-9_.@-]{3,64}$/),
@@ -97,6 +123,8 @@ export const locationInput = z
   .optional();
 export const snapshotInput = z.object({
   coordinates: locationInput,
+  rawCoordinates: locationInput,
+  scope: regions.optional(),
   approximateCoordinates: locationInput,
   city: cityName.optional(),
   locatedCity: z.union([z.literal("海外"), cityName]).optional(),
@@ -116,13 +144,4 @@ export const opsAction = z.discriminatedUnion("action", [
     reason: text(500),
   }),
   z.object({ action: z.literal("resolveFeedback"), id, response: text(1000) }),
-  z.object({
-    action: z.literal("place"),
-    id: id.optional(),
-    name: text(),
-    city: cityName,
-    latitude: z.number().min(-90).max(90),
-    longitude: z.number().min(-180).max(180),
-    active: z.boolean(),
-  }),
 ]);

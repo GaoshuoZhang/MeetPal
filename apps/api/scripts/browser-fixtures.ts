@@ -1,3 +1,4 @@
+import { registrationFixture } from "./auth-fixtures";
 import "reflect-metadata";
 import { readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -15,11 +16,13 @@ async function main() {
     const mode = process.argv[2];
     if (mode === "prepare") {
       const suffix = crypto.randomUUID().replaceAll("-", "");
+      const registration = await registrationFixture(client);
       await writeFile(
         file,
         JSON.stringify({
-          username: `webtest_${suffix}`,
-          password: randomBytes(12).toString("base64url"),
+          username: registration.phone,
+          ticket: registration.ticket,
+          challengeId: registration.id,
           title: `浏览器验证-${suffix.slice(0, 8)}`,
         }),
         { mode: 0o600 },
@@ -29,16 +32,20 @@ async function main() {
     const fixture = JSON.parse(await readFile(file, "utf8")) as {
       username: string;
       title: string;
+      challengeId: string;
     };
     if (
-      !/^webtest_[a-f0-9]{32}$/.test(fixture.username) ||
+      !/^199[0-9]{8}$/.test(fixture.username) ||
       !/^浏览器验证-[a-f0-9]{8}$/.test(fixture.title)
     )
       throw Error("Refusing unrecognized fixture");
     const user = await client.user.findUnique({
       where: { username: fixture.username },
     });
-    if (!user) return;
+    if (!user) {
+      if (mode === "cleanup") await client.smsChallenge.deleteMany({where:{id:fixture.challengeId,phone:fixture.username}});
+      return;
+    }
     const activities = await client.activity.findMany({
         where: { hostId: user.id },
       }),
@@ -102,6 +109,7 @@ async function main() {
         where: { id: { in: activities.map((x) => x.id) } },
       });
       await tx.user.delete({ where: { id: user.id } });
+      await tx.smsChallenge.deleteMany({where:{id:fixture.challengeId,phone:fixture.username}});
     });
   } finally {
     await database.onModuleDestroy();

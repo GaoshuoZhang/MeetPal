@@ -1,3 +1,4 @@
+import { sessionFixture } from "./auth-fixtures";
 import { teamId, activityId } from "../src/resource-identities";
 import "reflect-metadata";
 import assert from "node:assert/strict";
@@ -62,6 +63,7 @@ async function main() {
       title: `测试${prefix}`,
       description: "集成验证专用，验证后清理",
       place: "邻里中心",
+      placeLocation: { id: "test-poi", name: "邻里中心", address: "海口测试地址", city: "海口市", adcode: "460105", latitude:20.03, longitude:110.309, coordinateSystem:"gcj02" as const },
       time: "09:00",
       date: localDate(new Date(Date.now() + 2 * 86400000).toISOString()),
       cycle: { kind: "weekly", calendar: "solar", days: [2, 6] },
@@ -91,9 +93,7 @@ async function main() {
         },
       });
     for (const id of users.slice(0, 6)) {
-      const r = await call("/auth/login", { username: id, password });
-      assert.equal(r.status, 201);
-      cookies.push(r.cookie);
+      cookies.push(await sessionFixture(client, id));
     }
     const admin = await call("/ops/auth/login", {
       username: process.env.ADMIN_USERNAME,
@@ -222,6 +222,7 @@ async function main() {
     const plan = (t: Team) => ({
       title: t.title,
       place: t.place,
+      placeLocation: t.placeLocation,
       time: t.time,
       description: t.description,
       cycle: t.cycle,
@@ -271,6 +272,10 @@ async function main() {
       (p) => p.teamId === tid && p.status === "pending",
     )!;
     ok("four members require exactly one other vote", proposal.threshold === 1);
+    const blockedEdits = await Promise.all(cookies.slice(0, 2).map((cookie) =>
+      call("/commands", { action: "editTeam", args: [tid, { ...plan(t), time: "10:00" }, t.version] }, cookie),
+    ));
+    ok("pending proposal blocks author and other member edits", blockedEdits.every((r) => r.status === 409));
     ok(
       "author cannot approve own proposal",
       (
@@ -443,16 +448,7 @@ async function main() {
     );
     await call("/ops/auth/logout", {}, adminCookie);
     const ipView = await snapshot();
-    const originalFetch = globalThis.fetch;
-    try {
-      globalThis.fetch = async () =>
-        new Response(JSON.stringify({ success: true, city: "海口市" }), {
-          headers: { "Content-Type": "application/json" },
-        });
-      await locate(ipView, await client.place.findMany(), {}, "8.8.8.8");
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
+    await locate(ipView, {locatedCity:"海口市"});
     ok(
       "IP provider city fallback has no precise distance",
       ipView.geo?.mode === "ip" &&

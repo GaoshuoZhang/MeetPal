@@ -1,4 +1,4 @@
-import type { Cycle, TeamPlan } from "./types";
+import type { Cycle, TeamPlan, Venue } from "./types";
 
 export type ResourceResponse<T> = { data: T };
 export type PageResponse<T> = ResourceResponse<T[]> & {
@@ -25,13 +25,16 @@ export type CreateActivityInput = {
   date: string;
   time: string;
   place: string;
+  placeLocation?: Venue;
   recognition: string;
+  contactByPhone?: boolean;
   capacity: number;
   durationHours?: number;
   effort: string;
   cost: string;
   trip?: {
     destination: string;
+    destinationLocation?: Venue;
     arrival: string;
     recognition: string;
     allowDestination: boolean;

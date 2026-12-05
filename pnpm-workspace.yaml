@@ -6,3 +6,4 @@ allowBuilds:
   esbuild: true
   prisma: true
   '@nestjs/core': false
+  '@alicloud/openapi-core': true

@@ -1,3 +1,4 @@
+import { canReadContact } from "./activity-contact";
 import {
   Body,
   Controller,
@@ -148,6 +149,21 @@ export class ResourcesController {
     if (!data) throw new NotFoundException("这场活动暂时找不到了。");
     return { data };
   }
+  @Get("activities/:id/contact") async contact(
+    @Req() req: Request,
+    @Param("id") id: string,
+    @Res({ passthrough: true }) res: Response,
+  ) {
+    res.setHeader("Cache-Control", "no-store");
+    const identity = await this.identity(req),
+      { data } = await this.activity(req, id);
+    if (!canReadContact(data, identity, Date.now())) return { phone: null };
+    const host = await this.db.client.user.findUnique({
+      where: { id: data.hostId, disabled: false },
+      select: { phone: true },
+    });
+    return { phone: host?.phone || null };
+  }
   private draft(req: Request): Draft {
     return {
       id: input.resourceId.parse(req.get("Idempotency-Key")),
@@ -196,6 +212,7 @@ export class ResourcesController {
         duration: p.durationHours === undefined ? "" : String(p.durationHours),
         trip: !!p.trip,
         destination: p.trip?.destination || "",
+        destinationLocation: p.trip?.destinationLocation,
         arrival: p.trip?.arrival || "",
         destinationRecognition: p.trip?.recognition || "",
         allowDestination: p.trip?.allowDestination || false,
@@ -228,6 +245,7 @@ export class ResourcesController {
         title: data.title,
         description: data.description,
         place: data.place,
+        placeLocation: data.placeLocation,
         time: data.time,
         cycle: data.cycle,
         ...patch,
@@ -324,6 +342,7 @@ export class ResourcesController {
       p.reason,
       p.duration,
       p.arrival,
+      p.placeLocation,
     ]);
   }
   @Post("activities/:id/feedback") async feedback(

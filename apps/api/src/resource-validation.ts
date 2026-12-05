@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { plan } from "./validation";
+import { plan, venue } from "./validation";
 import type {
   CreateActivityInput,
   CreateTeamInput,
@@ -20,7 +20,9 @@ export const createActivity: z.ZodType<CreateActivityInput> = z
     date: z.iso.date(),
     time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     place: text(),
-    recognition: text(),
+    placeLocation: venue.optional(),
+    recognition: z.string().max(120),
+    contactByPhone: z.boolean().optional(),
     capacity: z.number().int().min(1).max(99),
     durationHours: z.number().positive().max(999).optional(),
     effort: text(),
@@ -28,6 +30,7 @@ export const createActivity: z.ZodType<CreateActivityInput> = z
     trip: z
       .object({
         destination: text(),
+        destinationLocation: venue.optional(),
         arrival: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
         recognition: z.string().max(120),
         allowDestination: z.boolean(),
@@ -66,6 +69,7 @@ export const scheduleInput = z
     date: z.iso.date(),
     time: z.string().max(5),
     place: text(),
+    placeLocation: venue.optional(),
     reason: text(500),
     duration: z.string().max(8),
     arrival: z.string().max(5),

@@ -1,3 +1,4 @@
+import { registrationFixture } from "./auth-fixtures";
 import "reflect-metadata";
 import assert from "node:assert/strict";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -123,14 +124,14 @@ async function main() {
       (await call("/users/me")).status === 401 &&
         (await call("/activities?scope=mine")).status === 401,
     );
-    const password = randomBytes(18).toString("base64url");
+    const registration = await registrationFixture(db);
     const account = await call("/auth/register", "POST", {
-      username: `contract_${randomUUID()}`,
-      password,
+      registrationTicket: registration.ticket,
       name: "接口验证居民",
     });
     assert.equal(account.status, 201);
     ids.push(account.body.id);
+    await db.smsChallenge.delete({where:{id:registration.id}});
     const cookie = account.cookie;
     check(
       "registration creates UUID and session points to that user",
@@ -142,6 +143,7 @@ async function main() {
         title: "资源契约测试小队",
         description: "测试后清理",
         place: "邻里中心",
+      placeLocation: { id: "test-poi", name: "邻里中心", address: "海口测试地址", city: "海口市", adcode: "460105", latitude:20.03, longitude:110.309, coordinateSystem:"gcj02" as const },
         time: "09:00",
         cycle: { kind: "weekly", calendar: "solar", days: [2, 6] },
       },
@@ -233,6 +235,7 @@ async function main() {
       title: "活动资源验证",
       description: "测试后清理",
       place: "邻里中心",
+      placeLocation: { id: "test-poi", name: "邻里中心", address: "海口测试地址", city: "海口市", adcode: "460105", latitude:20.03, longitude:110.309, coordinateSystem:"gcj02" as const },
       date: localDate(new Date(Date.now() + 2 * 86400000).toISOString()),
       time: "09:00",
       recognition: "入口等候",

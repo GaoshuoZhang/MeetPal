@@ -1,13 +1,11 @@
-import { z } from "zod";
-import { createHash } from "node:crypto";
 import { isIP } from "node:net";
 import {
   nextDates,
+  compareStartTimes,
   timestamp,
   type Database,
-  type Place,
+  type Region,
   supportedCity,
-  locatedCity,
 } from "@meetpal/domain";
 type Coordinates = { latitude: number; longitude: number };
 export function distance(a: Coordinates, b: Coordinates) {
@@ -21,7 +19,6 @@ export function distance(a: Coordinates, b: Coordinates) {
       Math.sin(lng / 2) ** 2;
   return Math.round(6371000 * 2 * Math.asin(Math.min(1, Math.sqrt(h))));
 }
-const cities = new Map<string, { city?: string; expires: number }>();
 export function publicIp(ip: string) {
   if (!isIP(ip)) return false;
   if (ip.includes(":")) return !/^(::|fc|fd|fe[89ab]|ff)/i.test(ip);
@@ -37,79 +34,26 @@ export function publicIp(ip: string) {
     !(a === 100 && b >= 64 && b <= 127)
   );
 }
-async function ipCity(raw: string) {
-  const ip = raw.replace(/^::ffff:/, "");
-  if (!publicIp(ip)) return undefined;
-  const key = createHash("sha256").update(ip).digest("hex");
-  const cached = cities.get(key);
-  if (cached && cached.expires > Date.now()) return cached.city;
-  let city: string | undefined;
-  try {
-    const template =
-      process.env.GEOIP_URL_TEMPLATE ||
-      (process.env.NODE_ENV !== "production"
-        ? "https://ipwho.is/{ip}?lang=zh-CN"
-        : "");
-    if (!template) return undefined;
-    const response = await fetch(
-      template.replace("{ip}", encodeURIComponent(ip)),
-      { signal: AbortSignal.timeout(2500) },
-    );
-    const result = z
-      .object({
-        success: z.boolean().optional(),
-        city: z.string().trim().min(1).max(80).optional(),
-        country_code: z.string().optional(),
-        region: z.string().optional(),
-      })
-      .parse(await response.json());
-    if (response.ok && result.success !== false)
-      city = locatedCity({
-        countryCode: result.country_code,
-        city: result.city,
-        region: result.region,
-      });
-  } catch {
-    /* Location failure must not prevent personal records from loading. */
-  }
-  if (cities.size >= 2000) cities.clear();
-  cities.set(key, { city, expires: Date.now() + 3600_000 });
-  return city;
-}
-const cityKey = (s: string) => supportedCity(s) || s;
-
-function nearbyCity(coords: Coordinates, places: Place[]) {
-  // The place catalogue identifies supported local areas; it is not a global
-  // reverse geocoder. Leave the city unknown outside a nearby, unambiguous area.
-  const local = places.filter(
-    (place) => place.active && distance(coords, place) <= 3000,
-  );
-  const names = new Map(
-    local.map((place) => [cityKey(place.city), supportedCity(place.city)]),
-  );
-  return names.size === 1 ? [...names.values()][0] : undefined;
-}
 export async function locate(
   db: Database,
-  places: Place[],
   input: {
     coordinates?: Coordinates;
+    rawCoordinates?: Coordinates;
+    scope?: Region[];
     approximateCoordinates?: Coordinates;
     city?: string;
     locatedCity?: string;
   },
-  ip: string,
 ) {
   const coords = input.coordinates;
   const automaticCity =
     input.locatedCity === "海外" ? "海外" : supportedCity(input.locatedCity);
   const manualCity = supportedCity(input.city);
-  const city = coords
-    ? automaticCity || nearbyCity(coords, places)
-    : manualCity || automaticCity || (await ipCity(ip));
+  const city = coords ? automaticCity : manualCity || automaticCity;
   db.geo = {
     mode: coords ? "precise" : manualCity ? "manual" : city ? "ip" : "none",
     city,
+    scope: input.scope,
   };
   db.location = coords ? "normal" : city ? "ip" : "none";
   const reference = coords || input.approximateCoordinates;
@@ -118,31 +62,61 @@ export async function locate(
     distance: number;
     starts: number;
     inCity: boolean;
+    cities: string[];
   }[] = [];
   const available = new Set<string>();
-  const placeMap = new Map(places.map((p) => [p.name, p]));
+  const cityDistances = new Map<string, number>();
+
   for (const item of [...db.teams, ...db.activities]) {
     if (item.hidden || ("status" in item && item.status !== "open")) continue;
-    const origin = placeMap.get(item.place);
+    const origin = item.placeLocation;
     const destination =
       "destination" in item && item.destination
-        ? placeMap.get(item.destination)
+        ? item.destinationLocation
         : undefined;
     if (!origin && !destination) continue;
     const itemCities = [origin, destination].flatMap((place) =>
       place && supportedCity(place.city) ? [supportedCity(place.city)!] : [],
     );
     itemCities.forEach((name) => available.add(name));
+    // Joined teams remain available under My Teams, not in the discovery feed.
+    if ("members" in item && item.members[db.identity]) continue;
     const start = timestamp(
       "date" in item
         ? item.date
         : nextDates(item.cycle, item.time, db.now, 1)[0],
       item.time,
     );
-    const from = reference && origin ? distance(reference, origin) : Infinity;
+    const from =
+      reference && origin
+        ? distance(
+            origin.coordinateSystem === "wgs84"
+              ? input.rawCoordinates || reference
+              : reference,
+            origin,
+          )
+        : Infinity;
     const to =
-      reference && destination ? distance(reference, destination) : Infinity;
+      reference && destination
+        ? distance(
+            destination.coordinateSystem === "wgs84"
+              ? input.rawCoordinates || reference
+              : reference,
+            destination,
+          )
+        : Infinity;
     const nearest = Math.min(from, to);
+    for (const [place, meters] of [
+      [origin, from],
+      [destination, to],
+    ] as const) {
+      const name = place && supportedCity(place.city);
+      if (name && Number.isFinite(meters))
+        cityDistances.set(
+          name,
+          Math.min(cityDistances.get(name) ?? Infinity, meters),
+        );
+    }
     item.distance = coords ? nearest : 0;
     if (coords && "hostId" in item)
       item.nearby = to < from ? "destination" : "origin";
@@ -151,36 +125,38 @@ export async function locate(
       distance: nearest,
       starts: start,
       inCity: !!city && itemCities.includes(city),
+      cities: itemCities,
     });
   }
   db.availableCities = [...available].sort((a, b) =>
     a.localeCompare(b, "zh-CN"),
   );
   const sameCity = all.filter((item) => item.inCity);
-  const fallback = !!city && sameCity.length === 0 && all.length > 0;
-  db.discoveryFallback = fallback
-    ? reference
-      ? "nearest"
-      : "time"
-    : undefined;
+  const nearestCity = [...cityDistances].sort(
+    (a, b) => a[1] - b[1] || a[0].localeCompare(b[0], "zh-CN"),
+  )[0]?.[0];
+  const fallback = sameCity.length === 0 && !!nearestCity;
+  db.discoveryCity = sameCity.length
+    ? city
+    : fallback
+      ? nearestCity
+      : undefined;
+  db.discoveryFallback = fallback ? "nearest" : undefined;
   const selected = fallback
-    ? all
+    ? all.filter((item) => item.cities.includes(nearestCity!))
     : city
       ? sameCity
       : coords
         ? all.filter((item) => item.distance <= 30_000)
         : [];
-  const byDistance = !!coords || (fallback && !!reference);
+  const byDistance = !!coords && fallback;
   selected.sort(
     (a, b) =>
       (byDistance
         ? a.distance - b.distance
-        : Math.abs(a.starts - Date.parse(db.now)) -
-          Math.abs(b.starts - Date.parse(db.now))) ||
-      a.starts - b.starts ||
+        : compareStartTimes(a.starts, b.starts, Date.parse(db.now))) ||
+      compareStartTimes(a.starts, b.starts, Date.parse(db.now)) ||
       a.id.localeCompare(b.id),
   );
-  db.discoveryIds = (fallback ? selected.slice(0, 30) : selected).map(
-    (item) => item.id,
-  );
+  db.discoveryIds = selected.map((item) => item.id);
 }

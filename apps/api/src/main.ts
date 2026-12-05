@@ -1,3 +1,5 @@
+import { GeoController } from "./geo.controller";
+import { DraftsController } from "./drafts.controller";
 import "reflect-metadata";
 import {
   Body,
@@ -10,7 +12,6 @@ import {
   Module,
   ServiceUnavailableException,
   UnauthorizedException,
-  BadRequestException,
   Catch,
   HttpException,
   type ExceptionFilter,
@@ -23,7 +24,6 @@ import { DatabaseService } from "./database.service";
 import { ApplicationService } from "./application.service";
 import {
   actor,
-  hashPassword,
   verifyPassword,
   newSession,
   logout,
@@ -31,6 +31,8 @@ import {
   rateLimit,
 } from "./auth";
 import { credentials } from "./validation";
+import { ResidentsController } from "./residents.controller";
+import { AccountController } from "./account.controller";
 import { ResourcesController } from "./resources.controller";
 
 function errorBody(
@@ -63,13 +65,11 @@ class ApiErrors implements ExceptionFilter {
   catch(error: unknown, host: ArgumentsHost) {
     const response = host.switchToHttp().getResponse<Response>();
     if (error instanceof ZodError)
-      return response
-        .status(400)
-        .json(
-          errorBody(400, "请检查填写的内容，再试一次。", {
-            fields: error.issues.map((i) => i.path.join(".")),
-          }),
-        );
+      return response.status(400).json(
+        errorBody(400, "请检查填写的内容，再试一次。", {
+          fields: error.issues.map((i) => i.path.join(".")),
+        }),
+      );
     if (error instanceof HttpException)
       return response
         .status(error.getStatus())
@@ -109,26 +109,14 @@ class ApiController {
       throw new ServiceUnavailableException("数据库暂不可用");
     }
   }
-  @Post("auth/login") async login(
-    @Body() body: unknown,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    return this.authenticate(body, req, res, false);
-  }
   @Post("ops/auth/login") async adminLogin(
     @Body() body: unknown,
     @Req() req: Request,
     @Res({ passthrough: true }) res: Response,
   ) {
-    return this.authenticate(body, req, res, true);
+    return this.authenticateAdmin(body, req, res);
   }
-  private async authenticate(
-    raw: unknown,
-    req: Request,
-    res: Response,
-    admin: boolean,
-  ) {
+  private async authenticateAdmin(raw: unknown, req: Request, res: Response) {
     rateLimit(`login:${req.ip}`, 60);
     const input = credentials.parse(raw);
     rateLimit(`account-login:${req.ip}:${input.username.toLowerCase()}`, 8);
@@ -138,32 +126,12 @@ class ApiController {
     if (
       !user ||
       user.disabled ||
-      user.role !== (admin ? "admin" : "resident") ||
+      user.role !== "admin" ||
       !(await verifyPassword(input.password, user.passwordHash))
     )
       throw new UnauthorizedException("账号或密码不正确，或账号已暂停。");
-    await logout(this.database.client, req, res, admin);
-    await newSession(this.database.client, res, user.id, admin);
-    return { id: user.id, name: user.name };
-  }
-  @Post("auth/register") async register(
-    @Body() raw: unknown,
-    @Req() req: Request,
-    @Res({ passthrough: true }) res: Response,
-  ) {
-    rateLimit(`signup:${req.ip}`, 5);
-    const input = credentials.parse(raw);
-    if (!input.name) throw new BadRequestException("请填写大家怎么称呼您。");
-    const user = await this.database.client.user.create({
-      data: {
-        id: crypto.randomUUID(),
-        username: input.username,
-        name: input.name,
-        passwordHash: await hashPassword(input.password),
-      },
-    });
-    await logout(this.database.client, req, res, false);
-    await newSession(this.database.client, res, user.id, false);
+    await logout(this.database.client, req, res, true);
+    await newSession(this.database.client, res, user.id, true);
     return { id: user.id, name: user.name };
   }
   @Post("auth/logout") async signOut(
@@ -204,7 +172,14 @@ class ApiController {
   }
 }
 @Module({
-  controllers: [ApiController, ResourcesController],
+  controllers: [
+    GeoController,
+    DraftsController,
+    ApiController,
+    ResourcesController,
+    AccountController,
+    ResidentsController,
+  ],
   providers: [DatabaseService, ApplicationService],
 })
 class AppModule {}

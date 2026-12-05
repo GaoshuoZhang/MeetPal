@@ -1,7 +1,4 @@
 import "reflect-metadata";
-import { readFile, writeFile } from "node:fs/promises";
-import { resolve } from "node:path";
-import { randomBytes } from "node:crypto";
 import { localDate, type Database } from "@meetpal/domain";
 import { DatabaseService } from "./database.service";
 import { hashPassword, verifyPassword } from "./auth";
@@ -48,38 +45,31 @@ async function seed() {
       });
       await client.session.deleteMany({ where: { userId: user.id } });
     }
-    const accountFile = resolve(process.cwd(), "../../.seed-accounts.json");
-    let accounts: Record<
-      string,
-      { username: string; password: string; name: string }
-    > = {};
-    try {
-      accounts = JSON.parse(await readFile(accountFile, "utf8"));
-    } catch (e) {
-      if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
-    }
     for (const [alias, name] of Object.entries(residents)) {
       const id = userId(alias);
       if (await client.user.findUnique({ where: { id } })) continue;
-      const account = accounts[alias] || {
-        username: `resident_${alias}`,
-        password: randomBytes(12).toString("base64url"),
-        name,
-      };
-      accounts[alias] = account;
-      await writeFile(accountFile, JSON.stringify(accounts, null, 2), {
-        mode: 0o600,
-      });
       await client.user.create({
-        data: {
-          id,
-          username: account.username,
-          name,
-          passwordHash: await hashPassword(account.password),
-        },
+        data: { id, username: `resident_${alias}`, name },
       });
     }
-    const places = [
+    const formerDemo = await client.user.findUnique({
+      where: { id: userId("zhang") },
+    });
+    if (formerDemo?.isDemo) {
+      await client.$transaction([
+        client.user.update({
+          where: { id: formerDemo.id },
+          data: { isDemo: false, authVersion: { increment: 1 } },
+        }),
+        client.session.deleteMany({ where: { userId: formerDemo.id } }),
+      ]);
+    }
+    // Only dedicated seed residents can use the explicit demo entrance.
+    await client.user.updateMany({
+      where: { id: { in: [userId("chen"), userId("lin")] }, phone: null },
+      data: { isDemo: true },
+    });
+    const seedVenues = [
       {
         id: "square",
         name: "榕树邻里广场棋桌",
@@ -137,12 +127,6 @@ async function seed() {
         longitude: 110.312,
       },
     ];
-    for (const place of places)
-      await client.place.upsert({
-        where: { id: place.id },
-        create: place,
-        update: {},
-      });
     await client.mutationLock.upsert({
       where: { id: 1 },
       create: { id: 1 },
@@ -154,6 +138,14 @@ async function seed() {
         source = createSeed();
       const now = Date.now(),
         ago = (days: number) => new Date(now - days * 86400000).toISOString();
+      for (const item of [...source.teams, ...source.activities]) {
+        const snapshot = (name: string) => {
+          const v = seedVenues.find(v => v.name === name);
+          return v ? {...v, address: v.name, adcode: "000000", coordinateSystem: "wgs84" as const} : undefined;
+        };
+        item.placeLocation = snapshot(item.place);
+        if ("destination" in item && item.destination) item.destinationLocation = snapshot(item.destination);
+      }
       for (const team of source.teams) {
         if (after.teams.some((t) => t.id === team.id)) continue;
         team.creatorId = Object.keys(team.members)[0];
@@ -208,7 +200,7 @@ async function seed() {
       await writeState(tx, before, after);
     });
     console.log(
-      "数据库种子已就绪：管理员读取 .env；居民登录信息保存在根目录 .seed-accounts.json。重复执行保留业务数据。",
+      "数据库种子已就绪：管理员读取 .env；客户端可使用短信登录或两个演示快捷入口。重复执行保留业务数据。",
     );
   } finally {
     await database.onModuleDestroy();

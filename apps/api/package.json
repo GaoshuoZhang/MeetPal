@@ -10,9 +10,15 @@
     "seed": "tsx src/seed.ts",
     "migrate": "prisma migrate deploy && tsx src/migrate-resource-ids.ts",
     "test:integration": "tsx scripts/verify.ts && tsx scripts/verify-resources.ts && tsx scripts/verify-review-regressions.ts",
-    "test:location": "tsx --test scripts/location.test.ts"
+    "test:location": "tsx --test scripts/location.test.ts",
+    "test:maps": "tsx --test scripts/amap.test.ts scripts/drafts-contact.test.ts scripts/location.test.ts",
+    "test:maps:live": "tsx scripts/check-amap-live.ts",
+    "test:auth": "tsx --test scripts/phone-auth.test.ts scripts/resident-accounts.test.ts"
   },
   "dependencies": {
+    "@alicloud/dypnsapi20170525": "^3.0.0",
+    "@alicloud/openapi-core": "^1.0.10",
+    "@darabonba/typescript": "^1.0.7",
     "@meetpal/domain": "workspace:*",
     "@nestjs/common": "^11",
     "@nestjs/core": "^11",

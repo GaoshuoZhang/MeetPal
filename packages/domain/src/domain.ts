@@ -8,6 +8,7 @@ import type {
   Team,
   TeamPlan,
   Vote,
+  Venue,
 } from "./types";
 
 export class DomainError extends Error {
@@ -20,6 +21,20 @@ export class DomainError extends Error {
 }
 
 const WEEK = 7 * 24 * 60 * 60 * 1000;
+// MySQL JSON and validated request objects need not preserve the same key order.
+function sameValue(a: unknown, b: unknown) {
+  const stable = (value: unknown): unknown =>
+    Array.isArray(value)
+      ? value.map(stable)
+      : value && typeof value === "object"
+        ? Object.fromEntries(
+            Object.entries(value)
+              .sort(([a], [b]) => a.localeCompare(b))
+              .map(([key, value]) => [key, stable(value)]),
+          )
+        : value;
+  return JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+}
 export const activityState = (a: Activity, now: string) =>
   a.status !== "open"
     ? a.status
@@ -44,23 +59,28 @@ export const teamPlan = ({
   title,
   description,
   place,
+  placeLocation,
   time,
   cycle,
 }: Team): TeamPlan => ({
   title,
   description,
   place,
+  placeLocation,
   time,
   cycle: structuredClone(cycle),
 });
 export const changeValue = (key: string, value: unknown) =>
-  key === "cycle"
-    ? cycleLabel(value as TeamPlan["cycle"])
-    : String(value || "未填写");
+  key === "placeLocation"
+    ? (value as Venue | undefined)?.address || "未填写"
+    : key === "cycle"
+      ? cycleLabel(value as TeamPlan["cycle"])
+      : String(value || "未填写");
 export const fieldNames: Record<string, string> = {
   title: "小队名",
   description: "介绍",
   place: "集合点",
+  placeLocation: "地点地址",
   time: "开始时间",
   cycle: "周期",
 };
@@ -116,8 +136,7 @@ function applyPlan(db: Database, team: Team, patch: Partial<TeamPlan>) {
   )) {
     if (
       Object.entries(p.before).some(
-        ([key, value]) =>
-          JSON.stringify(team[key as keyof TeamPlan]) !== JSON.stringify(value),
+        ([key, value]) => !sameValue(team[key as keyof TeamPlan], value),
       )
     )
       p.status = "stale";
@@ -149,29 +168,31 @@ export function editTeam(
   const before: Partial<TeamPlan> = {},
     after: Partial<TeamPlan> = {};
   for (const key of Object.keys(plan) as (keyof TeamPlan)[]) {
-    if (JSON.stringify(team[key]) !== JSON.stringify(plan[key])) {
+    if (!sameValue(team[key], plan[key])) {
       Object.assign(before, { [key]: team[key] });
       Object.assign(after, { [key]: plan[key] });
     }
   }
   if (!Object.keys(after).length)
     throw new Error("资料没有变化，可以返回计划继续查看。");
-  if (Object.keys(team.members).length <= 3) {
-    applyPlan(db, team, after);
-    return "updated";
-  }
-  const total = Object.keys(team.members).length;
   if (
     db.proposals.some(
       (p) =>
         p.teamId === id &&
         p.author === user &&
         p.status === "pending" &&
-        JSON.stringify(p.before) === JSON.stringify(before) &&
-        JSON.stringify(p.after) === JSON.stringify(after),
+        sameValue(p.before, before) &&
+        sameValue(p.after, after),
     )
   )
     return "proposed";
+  if (db.proposals.some((p) => p.teamId === id && p.status === "pending"))
+    throw new DomainError("CONFLICT", "待当前提议完成后，再提议更正小队信息。");
+  if (Object.keys(team.members).length <= 3) {
+    applyPlan(db, team, after);
+    return "updated";
+  }
+  const total = Object.keys(team.members).length;
   db.proposals.unshift({
     id: crypto.randomUUID(),
     teamId: id,
@@ -320,6 +341,7 @@ export function reschedule(
   reason: string,
   duration: string,
   arrival: string,
+  placeLocation?: Venue,
 ) {
   const a = requireHost(db, id);
   if (activityState(a, db.now) !== "upcoming")
@@ -334,6 +356,7 @@ export function reschedule(
   a.date = date;
   a.time = time;
   a.place = place.trim();
+  if (placeLocation) a.placeLocation = placeLocation;
   a.durationHours = hours;
   if (a.destination) a.arrival = arrival;
   a.version++;
@@ -393,7 +416,7 @@ export function validateTime(date: string, time: string, now: string) {
 }
 export function validatePlan(p: TeamPlan) {
   if (!p.title.trim() || !p.place.trim())
-    throw new Error("请填写小队名和公共集合点。");
+    throw new Error("请填写小队名和集合地点。");
   if (!validTime(p.time)) throw new Error("请选择开始时间。");
   const max =
     p.cycle.kind === "weekly" ? 6 : p.cycle.calendar === "lunar" ? 30 : 31;
@@ -415,6 +438,7 @@ export function publish(db: Database, d: Draft) {
       title: d.title.trim(),
       description: d.description.trim(),
       place: d.place.trim(),
+      placeLocation: d.placeLocation,
       time: d.time,
       cycle: d.cycle,
     };
@@ -434,7 +458,7 @@ export function publish(db: Database, d: Draft) {
       !d.title.trim() ||
       !d.description.trim() ||
       !d.place.trim() ||
-      !d.recognition.trim()
+      (!d.recognition.trim() && !d.contactByPhone)
     )
       throw new Error("请补齐名称、内容、集合点和辨认方式。");
     if (!Number.isInteger(+d.capacity) || +d.capacity < 1 || +d.capacity > 99)
@@ -456,7 +480,9 @@ export function publish(db: Database, d: Draft) {
       date: d.date,
       time: d.time,
       place: d.place.trim(),
+      placeLocation: d.placeLocation,
       recognition: d.recognition.trim(),
+      contactByPhone: !!d.contactByPhone,
       art: d.trip ? "coast" : "walk",
       distance: 0,
       hostId: user,
@@ -466,6 +492,7 @@ export function publish(db: Database, d: Draft) {
       effort: d.effort.trim(),
       allowDestination: d.trip && d.allowDestination,
       destination: d.trip ? d.destination.trim() : undefined,
+      destinationLocation: d.trip ? d.destinationLocation : undefined,
       arrival: d.trip ? d.arrival : undefined,
       destinationRecognition: d.trip
         ? d.destinationRecognition.trim()

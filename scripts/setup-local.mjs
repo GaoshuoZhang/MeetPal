@@ -20,6 +20,8 @@ try {
 const envFile = new URL("../.env", import.meta.url);
 const content = await readFile(envFile, "utf8");
 const missing = [];
+if (!/^\s*(?:export\s+)?SYSTEM_CONFIG_KEY\s*=/m.test(content))
+  missing.push(`SYSTEM_CONFIG_KEY=${randomBytes(32).toString("hex")}`);
 if (!/^\s*(?:export\s+)?MYSQL_PASSWORD\s*=/m.test(content))
   missing.push(`MYSQL_PASSWORD=${password()}`);
 if (!/^\s*(?:export\s+)?MYSQL_ROOT_PASSWORD\s*=/m.test(content))
