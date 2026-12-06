@@ -205,6 +205,28 @@ test("foreign IP is classified overseas, never exposes a foreign city name", asy
         : { status: "1", province: [], city: [], adcode: [], rectangle: [] },
   );
 });
+for (const ip of ["203.0.113.25", "2001:db8::25"]) {
+  test(`mainland fallback resolves a city without claiming GPS precision: ${ip}`, async () => {
+    await withProvider(async (provider) => {
+      const result = await provider.ip(ip);
+      assert.equal(result.locatedCity, "海口市");
+      assert.deepEqual(result.approximateCoordinates, { latitude: 20.03, longitude: 110.34 });
+      assert(!("coordinates" in result));
+      assert.deepEqual(result.scope, []);
+    }, (url) => url.hostname === "ipwho.is"
+      ? { success: true, country_code: "CN", city: "海口", region: "海南省", latitude: 20.03, longitude: 110.34 }
+      : { status: "1", province: [], city: [], adcode: [], rectangle: [] });
+  });
+}
+
+test("unknown mainland fallback does not invent a city or classify it as overseas", async () => {
+  await withProvider(async (provider) => {
+    assert.deepEqual(await provider.ip("203.0.113.26"), { scope: [] });
+  }, (url) => url.hostname === "ipwho.is"
+    ? { success: true, country_code: "CN", city: "未知名称", region: "海南省", latitude: 20, longitude: 110 }
+    : { status: "1", province: [], city: [], adcode: [], rectangle: [] });
+});
+
 test("quota failures retry once then return safe user-facing error", async () => {
   const originalWarn = console.warn,
     warnings: unknown[][] = [];

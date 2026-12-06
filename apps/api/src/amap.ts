@@ -212,7 +212,8 @@ export class Amap {
         };
       }
     }
-    // Only overseas / HK / MO / TW (or IPv6) classification uses the fallback provider.
+    // AMap can return empty fields for mainland carrier exits too. The fallback
+    // remains city-level IP location, never a precise GPS fix.
     try {
       const response = await fetch(
         `https://ipwho.is/${encodeURIComponent(ip)}?lang=zh-CN`,
@@ -228,13 +229,14 @@ export class Amap {
           longitude: z.number(),
         })
         .parse(await response.json());
-      if (data.country_code === "CN") return { scope: [] }; // Do not mislabel a mainland IPv6 result as precise city location.
+      const city = locatedCity({
+        countryCode: data.country_code,
+        city: data.city,
+        region: data.region,
+      });
+      if (!city) return { scope: [] };
       return {
-        locatedCity: locatedCity({
-          countryCode: data.country_code,
-          city: data.city,
-          region: data.region,
-        }),
+        locatedCity: city,
         approximateCoordinates: {
           latitude: data.latitude,
           longitude: data.longitude,
