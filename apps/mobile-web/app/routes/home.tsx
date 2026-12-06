@@ -4,7 +4,7 @@ import { useLocation } from "react-router";
 import { todayLabels } from "../data/calendar";
 import { useApp, apiRepository } from "../data/store";
 import { discover, sortInvitations } from "../data/discovery";
-import { SwapOutlined } from "@ant-design/icons";
+import { SwapOutlined, LoadingOutlined } from "@ant-design/icons";
 import { DateCard } from "../components/cards";
 import { PageTransition } from "../components/transitions";
 
@@ -25,6 +25,8 @@ export default function Home() {
   const db = useApp();
   const [locating, setLocating] = useState(false);
   const [locationError, setLocationError] = useState("");
+  const locationStatus = apiRepository.locationStatus;
+  const locationBusy = ["locating", "retrying", "loading"].includes(locationStatus);
   const { teams, activities, discoveryIds, now } = db;
   const precise = db.geo?.mode === "precise";
   const scopeKey = `${db.identity}:${db.geo?.mode}:${db.geo?.city}:${db.discoveryCity}:${!!db.discoveryFallback}`;
@@ -113,27 +115,31 @@ export default function Home() {
             .slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE)
             .map((item) => <DateCard key={item.item.id} invitation={item} />)
         ) : (
-          <section className="content-pad">
+          <section className={`content-pad${db.location === "none" ? " location-guidance" : ""}`}>
+            {db.location === "none" && locationBusy && <LoadingOutlined className="location-loading-icon" aria-hidden spin />}
             <h2 className="form-title">
               {db.location === "none"
-                ? "先选择您所在的城市"
+                ? locationBusy ? "正在为您寻找附近邀约" : "选个城市，看看附近邀约"
                 : "这里还没有新的邀约"}
             </h2>
-            <p className="form-intro">
+            <p className="form-intro" role={db.location === "none" ? "status" : undefined}>
               {db.location === "none"
-                ? "选择上方的城市，看看当地邀约。"
+                ? locationStatus === "loading" ? "已找到位置，正在加载活动…"
+                  : locationStatus === "retrying" ? "网络有些慢，正在重新尝试。加载好后会自动显示。"
+                  : locationBusy ? "正在确认所在城市，请稍候。您也可以点击上方“选择城市”。"
+                  : "暂时未能确定位置。点击上方“选择城市”，或重新尝试定位。"
                 : "换个城市看看，或发起一次邀约。"}
             </p>
           </section>
         )}
         {!list.length && db.location === "none" && (
           <div className="location-retry">
-            <button type="button" className="btn secondary" disabled={locating} onClick={async () => {
+            <button type="button" className="btn secondary" disabled={locating || locationBusy} onClick={async () => {
               setLocating(true); setLocationError("");
-              try { await apiRepository.locate(); }
+              try { await apiRepository.locate(2); }
               catch (error) { setLocationError(error instanceof Error ? error.message : "暂时无法获取位置，请重试。"); }
               finally { setLocating(false); }
-            }}>{locating ? "正在定位…" : "刷新位置"}</button>
+            }}>{locating || locationBusy ? "正在加载，请稍候…" : "重新定位"}</button>
             {locationError && <p role="alert">{locationError}</p>}
           </div>
         )}

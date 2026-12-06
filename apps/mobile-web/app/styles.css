@@ -1144,8 +1144,14 @@ body:has(dialog[open]) .app button {
 .cover-picker h3 { font-size: 1rem; }
 .cover-management { margin-block: 16px; }
 
-.location-retry { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: min(80%, 320px); text-align: center; }
+.location-guidance { padding-top: 28px; }
+.location-loading-icon { color: var(--brand); font-size: 36px; margin-bottom: 20px; }
+.location-retry { padding: 0 18px 24px; max-width: 440px; text-align: left; }
 .location-retry .btn { width: 100%; }
+.opening-hint { margin: 0; color: var(--muted); font-size: .9rem; }
+.opening-spinner { width: 32px; height: 32px; border: 3px solid var(--line); border-top-color: var(--brand); border-radius: 50%; animation: opening-spin 1s linear infinite; }
+@keyframes opening-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .opening-spinner, .location-loading-icon, .location-loading-icon svg { animation: none !important; } }
 .preview-back { width: 100%; margin-block: 24px; }
 .capacity-custom { display: inline-flex; align-items: center; gap: 4px; min-height: 48px; padding: 0 12px; border: 1px solid var(--control-border); border-radius: 12px; background: white; }
 .capacity-custom input[type="number"] { width: 3.2em; min-width: 0; min-height: 46px; border: 0; border-radius: 0; margin: 0; padding: 8px 0; background: transparent; font: inherit; line-height: 1.5; box-shadow: none; appearance: textfield; }

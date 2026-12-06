@@ -36,6 +36,12 @@ let backgroundLoad: Promise<void> | undefined;
 let resumeLoad: Promise<void> | undefined;
 let selectingCity = 0;
 let locationRequest = 0;
+let locationStatus: "idle" | "locating" | "retrying" | "loading" | "failed" = "idle";
+function setLocationStatus(status: typeof locationStatus) {
+  locationStatus = status;
+  current = { ...current };
+  notify();
+}
 let sequence = 0,
   warning = "",
   load: Promise<void> | undefined;
@@ -68,6 +74,7 @@ export const apiRepository = {
   get needsSync() {
     return needsSync;
   },
+  get locationStatus() { return locationStatus; },
   markCommitted() {
     needsSync = true;
     current = { ...current };
@@ -127,7 +134,7 @@ export const apiRepository = {
     if (selectingCity) return Promise.resolve();
     if (input.city) return this.refreshInBackground();
     if (resumeLoad) return resumeLoad;
-    resumeLoad = this.locate()
+    resumeLoad = this.locate(current.location === "none" ? 2 : 0)
       .catch(() => {})
       .finally(() => {
         resumeLoad = undefined;
@@ -152,23 +159,41 @@ export const apiRepository = {
       load = undefined;
     }
   },
-  async locate() {
+  async locate(retries = 0) {
     const ticket = ++locationRequest;
-    const position = await currentPosition();
-    if (ticket !== locationRequest) return;
-    // A transient GPS/IP failure must not replace the last usable location.
-    if (!position.coordinates && position.locatedCity !== "海外" && !supportedCity(position.locatedCity))
-      throw new Error("暂时无法更新位置，请稍后重试。");
-    const applied = await this.refresh(position, false);
-    if (!applied || ticket !== locationRequest) return;
-    try {
-      localStorage.removeItem("meetpal-city");
-    } catch {}
+    setLocationStatus("locating");
+    for (let attempt = 0; attempt <= retries; attempt++) {
+      try {
+        const position = await currentPosition();
+        if (ticket !== locationRequest) return;
+        // A transient GPS/IP failure must not replace the last usable location.
+        if (!position.coordinates && position.locatedCity !== "海外" && !supportedCity(position.locatedCity))
+          throw new Error("暂时无法更新位置，请稍后重试。");
+        setLocationStatus("loading");
+        const applied = await this.refresh(position, false);
+        if (ticket !== locationRequest) return;
+        if (applied) {
+          try { localStorage.removeItem("meetpal-city"); } catch {}
+        }
+        setLocationStatus("idle");
+        return;
+      } catch (error) {
+        if (ticket !== locationRequest) return;
+        if (attempt === retries) {
+          setLocationStatus("failed");
+          throw error;
+        }
+        setLocationStatus("retrying");
+        await new Promise(resolve => setTimeout(resolve, (attempt + 1) * 1200));
+        if (ticket !== locationRequest) return;
+      }
+    }
   },
   async chooseCity(city: string) {
     const selected = supportedCity(city);
     if (!selected) throw new Error("请选择列表中的城市。");
     const ticket = ++locationRequest;
+    setLocationStatus("idle");
     selectingCity++;
     try {
       const applied = await this.refresh({ city: selected }, false);
@@ -258,13 +283,19 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   );
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
+  const [openingAttempt, setOpeningAttempt] = useState(0);
   async function open() {
     setError("");
-    try {
-      await apiRepository.initialize();
-      setReady(true);
-    } catch (e) {
-      setError((e as Error).message);
+    for (let attempt = 0; attempt < 3; attempt++) {
+      setOpeningAttempt(attempt);
+      try {
+        await apiRepository.initialize();
+        setReady(true);
+        return;
+      } catch (e) {
+        if (attempt === 2) setError((e as Error).message);
+        else await new Promise(resolve => setTimeout(resolve, 1200));
+      }
     }
   }
   useEffect(() => {
@@ -295,7 +326,9 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   if (!ready)
     return (
       <div className="loading-screen" role={error ? "alert" : "status"}>
-        {error || "正在打开附近的邀约…"}
+        {!error && <span className="opening-spinner" aria-hidden="true" />}
+        {error || (openingAttempt ? "网络有些慢，正在重新加载…" : "正在打开附近的邀约…")}
+        {!error && <p className="opening-hint">加载好后会自动展示，请稍候。</p>}
         {error && (
           <button className="btn" onClick={() => void open()}>
             重新连接

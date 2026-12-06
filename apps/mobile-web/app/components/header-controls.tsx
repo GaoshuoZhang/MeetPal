@@ -19,12 +19,12 @@ export function HeaderControls({ hideCity = false, cityOnly = false }: { hideCit
   const cities = db.availableCities || [];
   const selectedCity = cities.includes(city) ? city : cities[0] || "";
 
-  async function locate(closeOnSuccess = false) {
+  async function locate(closeOnSuccess = false, retries = 0) {
     setBusy(true);
     setLocating(true);
     setError("");
     try {
-      await apiRepository.locate();
+      await apiRepository.locate(retries);
       const geo = apiRepository.snapshot().geo;
       const currentCity = geo?.city || "";
       setLocatedCity(currentCity);
@@ -44,7 +44,7 @@ export function HeaderControls({ hideCity = false, cityOnly = false }: { hideCit
   useEffect(() => {
     if (!attempted) {
       attempted = true;
-      if (db.geo?.mode !== "manual") void locate();
+      if (db.geo?.mode !== "manual") void locate(false, db.location === "none" ? 2 : 0);
     }
   }, []);
 
