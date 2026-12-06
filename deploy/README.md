@@ -1,6 +1,6 @@
 # gaoshuoHK 部署记录
 
-2026-12-06 当前客户端和 API 已更新至 `b469303`，详见[本次发布记录](releases/2026-12-06-b469303.md)。后台未改版。下文保留首次部署 `5531b2b` 的环境与初始化记录；数据库和凭据不在 Git 中。
+2026-12-06 当前客户端为 `9dd1191`（[首页加载修复](releases/2026-12-06-home-loading.md)），API 为 `b469303`（[API 发布记录](releases/2026-12-06-b469303.md)）。后台未改版。下文保留首次部署 `5531b2b` 的环境与初始化记录；数据库和凭据不在 Git 中。
 
 - 客户端：https://meetpal.gaoshuo.site
 - 后台：https://sumeetpal.gaoshuo.site
