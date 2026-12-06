@@ -1,3 +1,4 @@
+import { VoicePlayer } from "./voice-player";
 import { DetailCover } from "./detail-cover";
 import { InvitationDate } from "./invitation-date";
 import { InvitationText, InvitationPanel, InvitationPanelContent } from "./transitions";
@@ -34,13 +35,13 @@ export function MeetingInfo({
       <p className="muted">
         找{residentName(a.hostId)}{recognition ? ` · ${recognition}` : ""}
       </p>
-      {(destination ? a.destinationRecognitionAudio : a.recognitionAudio) && <audio className="activity-voice" controls preload="metadata" aria-label="碰头点语音说明" src={destination ? a.destinationRecognitionAudio : a.recognitionAudio}/> }
+      {(destination ? a.destinationRecognitionAudio : a.recognitionAudio) && <VoicePlayer title="碰头点语音说明" src={(destination ? a.destinationRecognitionAudio : a.recognitionAudio)!}/> }
       <ActivityContact activity={a} />
       </div>
       {a.destination && !destination && <div className="meet-destination">
         <p>目的地：{a.destination}{a.arrival ? ` · 计划 ${a.arrival} 到达` : ""}</p>
         {a.destinationRecognition && <p className="muted">{a.destinationRecognition}</p>}
-        {a.destinationRecognitionAudio && <audio className="activity-voice" controls preload="metadata" aria-label="目的地碰头点语音说明" src={a.destinationRecognitionAudio}/>}
+        {a.destinationRecognitionAudio && <VoicePlayer title="目的地碰头点语音说明" src={a.destinationRecognitionAudio}/>}
       </div>}
     </div></InvitationPanelContent>
   );
@@ -97,7 +98,7 @@ export function ActivityDescription({ activity: a, showParticipation = true, sho
         </div>
         <div>
           <dt>费用</dt>
-          <dd>{a.cost}{a.costAudio && <audio className="activity-voice" controls preload="metadata" aria-label="费用语音说明" src={a.costAudio}/>}</dd>
+          <dd>{a.cost}{a.costAudio && <VoicePlayer title="费用语音说明" src={a.costAudio}/>}</dd>
         </div>
         {a.accessibility?.length ? <div><dt>无障碍友好</dt><dd>{a.accessibility.join("、")}</dd></div> : null}
         {a.durationHours ? (

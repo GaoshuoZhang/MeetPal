@@ -1,3 +1,4 @@
+import { VoicePlayer } from "../components/voice-player";
 import { PlanChanges } from "../components/plan-changes";
 import { FormFooter } from "../components/form-footer";
 import { useState } from "react";
@@ -80,7 +81,7 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
             </div>
 
             <dl className="participation-summary">
-              <div><dt>费用</dt><dd>{a.cost}{a.costAudio && <audio className="activity-voice" controls preload="metadata" aria-label="费用语音说明" src={a.costAudio}/>}</dd></div>
+              <div><dt>费用</dt><dd>{a.cost}{a.costAudio && <VoicePlayer title="费用语音说明" src={a.costAudio}/>}</dd></div>
               <div><dt>体力消耗</dt><dd>{a.effort}</dd></div>
               {!!a.accessibility?.length && <div><dt>无障碍友好</dt><dd>{a.accessibility.join("、")}</dd></div>}
               {a.durationHours ? <div><dt>时长</dt><dd>预计{a.durationHours}小时</dd></div> : null}
