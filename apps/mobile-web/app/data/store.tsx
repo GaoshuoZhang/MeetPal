@@ -327,11 +327,11 @@ export function ApiProvider({ children }: { children: ReactNode }) {
     return (
       <div className="loading-screen" role={error ? "alert" : "status"}>
         {!error && <span className="opening-spinner" aria-hidden="true" />}
-        {error || (openingAttempt ? "网络有些慢，正在重新加载…" : "正在打开附近的邀约…")}
-        {!error && <p className="opening-hint">加载好后会自动展示，请稍候。</p>}
+        {error || (openingAttempt ? "正在重新连接…" : "正在加载邀约…")}
+        {!error && <p className="opening-hint">请稍候，加载完成后自动显示。</p>}
         {error && (
           <button className="btn" onClick={() => void open()}>
-            重新连接
+            重新加载
           </button>
         )}
       </div>

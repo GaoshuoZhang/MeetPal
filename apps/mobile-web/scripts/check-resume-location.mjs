@@ -43,7 +43,7 @@ try {
   assert.equal(lookups, before + 1);
   await p.locator(".city-trigger").click();
   await p
-    .getByRole("button", { name: "当前在 三亚市 点击刷新定位", exact: true })
+    .getByText("上次定位城市：三亚市", { exact: true })
     .waitFor();
   await p.getByRole("button", { name: "关闭弹窗", exact: true }).click();
   console.log("PASS returning refreshes location and coalesces resume events");
@@ -55,7 +55,7 @@ try {
   await p.waitForTimeout(300);
   assert(lookups > before, "automatic location is retried after restoration");
   assert.equal(await p.locator(".city-name").innerText(), "三亚市");
-  assert.equal(await p.getByText("先选择您所在的城市",{exact:true}).count(),0);
+  assert.equal(await p.getByText("选择城市，查看邀约",{exact:true}).count(),0);
   fail = false;
   city = "无效城市";
   await p.evaluate(()=>window.dispatchEvent(new Event("focus")));

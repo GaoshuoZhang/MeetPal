@@ -119,15 +119,15 @@ export default function Home() {
             {db.location === "none" && locationBusy && <LoadingOutlined className="location-loading-icon" aria-hidden spin />}
             <h2 className="form-title">
               {db.location === "none"
-                ? locationBusy ? "正在为您寻找附近邀约" : "选个城市，看看附近邀约"
+                ? locationStatus === "loading" ? "正在加载附近邀约" : locationBusy ? "正在确认城市" : "选择城市，查看邀约"
                 : "这里还没有新的邀约"}
             </h2>
             <p className="form-intro" role={db.location === "none" ? "status" : undefined}>
               {db.location === "none"
-                ? locationStatus === "loading" ? "已找到位置，正在加载活动…"
-                  : locationStatus === "retrying" ? "网络有些慢，正在重新尝试。加载好后会自动显示。"
-                  : locationBusy ? "正在确认所在城市，请稍候。您也可以点击上方“选择城市”。"
-                  : "暂时未能确定位置。点击上方“选择城市”，或重新尝试定位。"
+                ? locationStatus === "loading" ? "位置已确认，邀约加载好后会自动显示。"
+                  : locationStatus === "retrying" ? "还未确定位置，正在重试。您也可以先选择城市。"
+                  : locationBusy ? "请稍候，找到后会自动展示邀约。您也可以先选择城市。"
+                  : "暂时未能定位。请在上方选择城市，或重新定位。"
                 : "换个城市看看，或发起一次邀约。"}
             </p>
           </section>
@@ -139,7 +139,7 @@ export default function Home() {
               try { await apiRepository.locate(2); }
               catch (error) { setLocationError(error instanceof Error ? error.message : "暂时无法获取位置，请重试。"); }
               finally { setLocating(false); }
-            }}>{locating || locationBusy ? "正在加载，请稍候…" : "重新定位"}</button>
+            }}>{locating || locationBusy ? "正在加载…" : "重新定位"}</button>
             {locationError && <p role="alert">{locationError}</p>}
           </div>
         )}

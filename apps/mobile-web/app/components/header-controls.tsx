@@ -1,5 +1,5 @@
 import { Icon } from "./icons";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { apiRepository, useApp } from "../data/store";
 import { Field } from "./field";
 import { Modal, Notice } from "./ui";
@@ -12,6 +12,7 @@ export function HeaderControls({ hideCity = false, cityOnly = false }: { hideCit
   const [busy, setBusy] = useState(false);
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState("");
+  const locationAttempt = useRef(0);
   const [city, setCity] = useState("");
   const [locatedCity, setLocatedCity] = useState(
     db.geo?.mode === "manual" ? "" : db.geo?.city || "",
@@ -20,11 +21,12 @@ export function HeaderControls({ hideCity = false, cityOnly = false }: { hideCit
   const selectedCity = cities.includes(city) ? city : cities[0] || "";
 
   async function locate(closeOnSuccess = false, retries = 0) {
-    setBusy(true);
+    const attempt = ++locationAttempt.current;
     setLocating(true);
     setError("");
     try {
       await apiRepository.locate(retries);
+      if (attempt !== locationAttempt.current) return;
       const geo = apiRepository.snapshot().geo;
       const currentCity = geo?.city || "";
       setLocatedCity(currentCity);
@@ -34,10 +36,9 @@ export function HeaderControls({ hideCity = false, cityOnly = false }: { hideCit
       if (!currentCity && geo?.mode !== "precise")
         setError("暂时无法确定所在城市，请在下方选择。");
     } catch (error) {
-      setError((error as Error).message);
+      if (attempt === locationAttempt.current) setError((error as Error).message);
     } finally {
-      setBusy(false);
-      setLocating(false);
+      if (attempt === locationAttempt.current) setLocating(false);
     }
   }
 
@@ -94,21 +95,25 @@ export function HeaderControls({ hideCity = false, cityOnly = false }: { hideCit
       {!hideCity && open && (
         <Modal title="选择所在城市" close={() => setOpen(false)}>
           <div className="city-panel">
+            {locatedCity && <p className="muted">上次定位城市：{locatedCity}</p>}
             <button
               className="btn secondary"
-              disabled={busy}
+              disabled={busy || locating}
               onClick={() => void locate(true)}
             >
               {locating
-                ? "正在定位…"
+                ? "正在确认位置…"
                 : locatedCity
-                  ? `当前在 ${locatedCity} 点击刷新定位`
-                  : "点击获取当前位置"}
+                  ? "重新定位"
+                  : "自动定位"}
             </button>
+            {locating && <p className="muted" role="status">定位需要一点时间，您也可以直接选择城市。</p>}
             <form
               onSubmit={async (event) => {
                 event.preventDefault();
                 if (busy) return;
+                locationAttempt.current++;
+                setLocating(false);
                 setBusy(true);
                 setError("");
                 try {

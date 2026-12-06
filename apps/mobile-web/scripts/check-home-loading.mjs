@@ -11,8 +11,8 @@ try {
  await context.route('https://api.ipify.org/**',r=>r.abort());
  const page=await context.newPage(),errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.goto('http://127.0.0.1:4311/');
- await page.getByText('网络有些慢，正在重新加载…').waitFor();
- await page.getByText('网络有些慢，正在重新尝试。加载好后会自动显示。',{exact:true}).waitFor();
+ await page.getByText('正在重新连接…').waitFor();
+ await page.getByText('还未确定位置，正在重试。您也可以先选择城市。',{exact:true}).waitFor();
  assert(snapshots>=3,'initial data really retried');
  await fs.mkdir('artifacts/home-loading',{recursive:true});
  await page.screenshot({path:'artifacts/home-loading/retrying.png'});
@@ -33,6 +33,25 @@ try {
  const heading=await page.locator('.location-guidance').boundingBox(),button=await page.getByRole('button',{name:'重新定位',exact:true}).boundingBox();
  assert(button.y>=heading.y+heading.height,'large text guidance and action do not overlap');
  await page.screenshot({path:'artifacts/home-loading/fallback-large.png'});
+  let releaseLookup,lookupStarted;
+  const started=new Promise(resolve=>{lookupStarted=resolve});
+  await context.route('**/api/v1/geo/location',async r=>{
+   lookupStarted();
+   await new Promise(resolve=>{releaseLookup=resolve});
+   await r.fulfill({json:{locatedCity:'三亚市',scope:[]}});
+  });
+  await page.locator('.city-trigger').click();
+  await page.getByRole('button',{name:'自动定位',exact:true}).click();
+  await started;
+  assert(await page.getByLabel('或者看看其他城市').isEnabled(),'manual city remains available during automatic lookup');
+  await page.getByLabel('或者看看其他城市').selectOption('海口市');
+  await page.getByRole('button',{name:'查看这个城市',exact:true}).click();
+  await page.getByRole('dialog').waitFor({state:'detached'});
+  await page.locator('.city-trigger').click();
+  releaseLookup();
+  await page.waitForTimeout(100);
+  assert.equal(await page.locator('.city-name').innerText(),'海口市');
+  assert(await page.getByRole('dialog').isVisible(),'superseded lookup must not close a newly opened city dialog');
  assert.deepEqual(errors,[]);
  console.log('PASS initial fetch retries, location retries, immediate feed display, bounded failure and large-text fallback');
 } finally { await browser.close(); }

@@ -22,10 +22,9 @@ const check = (name, value) => {
 };
 try {
   await mockLocationServices(context);
-  let failed = false;
+  let failed = 0;
   await page.route("**/api/v1/snapshot", async (route) => {
-    if (!failed) {
-      failed = true;
+    if (failed++ < 3) {
       return route.abort("internetdisconnected");
     }
     const response = await route.fetch();
@@ -36,9 +35,9 @@ try {
     return route.fulfill({ json: snapshot });
   });
   await page.goto(base, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "重新连接" }).waitFor();
+  await page.getByRole("button", { name: "重新加载" }).waitFor();
   check("initial API failure has a retry action", true);
-  await page.getByRole("button", { name: "重新连接" }).click();
+  await page.getByRole("button", { name: "重新加载" }).click();
   await page.locator(".app").waitFor();
   await page.locator('.city-trigger[aria-busy="false"]').waitFor();
   check(
@@ -63,7 +62,7 @@ try {
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: 20.047, longitude: 110.263 });
   await page.locator(".city-trigger").click();
-  await page.getByRole("button", { name: /点击刷新定位|点击获取当前位置/ }).click();
+  await page.getByRole("dialog").getByRole("button", { name: /^(重新定位|自动定位)$/ }).click();
   await page.locator("dialog").waitFor({ state: "detached" });
   await page.locator(".distance").filter({ hasText: "距目的地" }).waitFor();
   check("near destination card shows destination distance only", true);

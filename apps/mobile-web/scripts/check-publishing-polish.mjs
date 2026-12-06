@@ -57,8 +57,8 @@ try {
  assert.equal(await page.locator('.form-actions').getByRole('button',{name:'上一页',exact:true}).count(),0);
  await fs.mkdir('artifacts/publishing-polish',{recursive:true});await page.screenshot({path:'artifacts/publishing-polish/preview.png'});
  none=true;await go('/');
- await page.getByRole('button',{name:'刷新位置',exact:true}).click();
- await page.getByRole('button',{name:'刷新位置',exact:true}).waitFor();assert(locate>0);
+ await page.getByRole('button',{name:'重新定位',exact:true}).click();
+ await page.getByRole('button',{name:'重新定位',exact:true}).waitFor();assert(locate>0);
  assert.deepEqual(errors,[]);
  console.log('PASS phone choices, map cache, merged destination, unlimited/custom capacity, scrolling back and location retry; business writes mocked');
 } catch(error) { console.log(await page.locator("body").innerText()); throw error; } finally {await browser.close();}

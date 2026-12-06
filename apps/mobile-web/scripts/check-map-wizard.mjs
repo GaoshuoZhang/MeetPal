@@ -196,7 +196,7 @@ try {
     .click();
   const cityPanel = p.getByRole("dialog");
   await cityPanel
-    .getByRole("button", { name: "当前在 海外 点击刷新定位", exact: true })
+    .getByRole("button", { name: "重新定位", exact: true })
     .waitFor();
   assert.equal(await cityPanel.getByText(/当前位置：/).count(), 0);
   await cityPanel
@@ -209,10 +209,10 @@ try {
   await cityPanel.waitFor({ state: "detached" });
   await p.locator(".city-trigger").click();
   await cityPanel
-    .getByRole("button", { name: "当前在 海外 点击刷新定位", exact: true })
+    .getByRole("button", { name: "重新定位", exact: true })
     .waitFor();
   await cityPanel
-    .getByRole("button", { name: "当前在 海外 点击刷新定位", exact: true })
+    .getByRole("button", { name: "重新定位", exact: true })
     .click();
   await cityPanel.waitFor({ state: "detached" });
   assert.equal(errors.length, 0, errors.join("\n"));
