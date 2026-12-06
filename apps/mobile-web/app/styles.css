@@ -547,7 +547,13 @@ fieldset {
 }
 
 .large-text .modal-heading {
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+}
+.large-text .modal-heading .close-button {
+  flex-shrink: 0;
+  line-height: 1;
 }
 .large-text .dates li,
 .large-text .capacity {
@@ -1213,9 +1219,11 @@ body:has(dialog[open]) .app button {
 .invitation-detail .choice:has(input:checked) { background: var(--pale); border-color: var(--brand); box-shadow: inset 0 0 0 1px var(--brand); }
 .invitation-detail .capacity { padding: 14px 0; border-block: 1px solid var(--line); }
 .invitation-detail .participation-summary { margin: 0 0 20px; gap: 12px; }
-.invitation-detail .participation-summary > div { display: grid; grid-template-columns: 2.5em minmax(0, 1fr); gap: 12px; }
+.invitation-detail .participation-summary > div { display: grid; grid-template-columns: 5em minmax(0, 1fr); gap: 16px; align-items: start; }
 .invitation-detail .participation-summary dt { color: var(--muted); }
-.invitation-detail .participation-summary dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
+.invitation-detail .participation-summary dd { margin: 0; min-width: 0; color: var(--ink); overflow-wrap: anywhere; }
+.large-text .invitation-detail .participation-summary { gap: 20px; }
+.large-text .invitation-detail .participation-summary > div { grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .invitation-detail .team-schedule { margin-top: 28px; padding: 20px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
 .invitation-detail .team-schedule .section-heading { margin: 0 0 8px; }
 .invitation-detail .dates li { padding-block: 12px; flex-wrap: wrap; }
@@ -1386,6 +1394,7 @@ dialog.cover-viewer::backdrop { background: rgb(0 0 0 / .88); }
 .accessibility-choice .quick-options button { min-width: 0; padding-inline: 4px; }
 .accessibility-choice .quick-options button:last-child { grid-column: 1 / -1; }
 .large-text .capacity-choice .quick-options { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.large-text .accessibility-choice .quick-options { grid-template-columns: minmax(0,1fr); }
 .voice-preview { padding: 16px; margin-block: 12px; background: var(--pale); border-radius: 16px; }
 .voice-preview audio[hidden] { display: none; }
 .voice-preview .voice-playback { margin: 0; }
@@ -1401,6 +1410,29 @@ dialog.cover-viewer::backdrop { background: rgb(0 0 0 / .88); }
 .upcoming-cover { width: 100px; height: auto; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 10px; flex: 0 0 auto; }
 .upcoming-summary .upcoming-meta { margin-bottom: 6px; }
 .large-text .upcoming-cover { width: 80px; }
+.large-text .feed-cover-row,
+.large-text .upcoming-summary {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 80px;
+  gap: 12px;
+  align-items: start;
+}
+.large-text .feed-cover-row > div,
+.large-text .upcoming-summary > div { display: contents; }
+.large-text .feed-cover-row .date-card-heading,
+.large-text .upcoming-summary .upcoming-meta { grid-column: 1; grid-row: 1; }
+.large-text .feed-cover,
+.large-text .upcoming-cover { grid-column: 2; grid-row: 1; width: 80px; }
+.large-text .feed-cover-row .indexed-time,
+.large-text .feed-cover-row .card-title,
+.large-text .upcoming-time,
+.large-text .upcoming-summary h3 { grid-column: 1 / -1; }
+.large-text .feed-cover-row .indexed-time,
+.large-text .upcoming-time strong { white-space: nowrap; }
+.large-text .upcoming-track { align-items: flex-start; }
+.large-text .upcoming-card { height: auto; }
+.large-text .wizard-actions { flex-direction: column; gap: 8px; }
+.large-text .wizard-actions .btn { width: 100%; flex: none; text-wrap: balance; }
 .pull-refresh { display: flex; align-items: center; justify-content: center; flex-shrink: 0; overflow: hidden; color: var(--deep); font-size: .85rem; }
 .large-text .wizard-actions-review { flex-direction: column; gap: 8px; }
 .large-text .wizard-actions-review .btn { width: 100%; flex: none; }
