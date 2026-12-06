@@ -18,7 +18,11 @@ function Player({ src, title }: { src: string; title: string }) {
     if (!player.paused) { player.pause(); return; }
     if (error) player.load();
     setError(false);
-    try { await player.play(); } catch { setError(true); }
+    try { await player.play(); } catch (cause) {
+      // Pausing while media is buffering aborts play() without a media failure.
+      if (cause instanceof DOMException && cause.name === "AbortError") return;
+      setError(true);
+    }
   }
   return <section className="activity-voice-player" aria-label={title}>
     <audio hidden ref={audio} src={src} preload="metadata"

@@ -44,6 +44,21 @@ try {
  await player.getByRole('button',{name:/重试/}).click();
  await page.waitForFunction(()=>!document.querySelector('.activity-voice-player audio').paused);
  assert.equal(await player.getByRole('alert').count(),0);
+ // A user pause during buffering must not be reported as a failed recording.
+ let release;
+ const pending = new Promise(resolve => { release = resolve; });
+ await context.route('**/slow-voice.wav',async r=>{await pending;await r.fulfill({contentType:'audio/wav',body:wav});});
+ activity.recognitionAudio='/slow-voice.wav';
+ await page.goto(`${base}/activities/${activity.id}`,{waitUntil:'domcontentloaded'});
+ const buffering=page.locator('.activity-voice-player').first();
+ await buffering.getByRole('button',{name:/播放/}).click();
+ await buffering.getByRole('button',{name:/暂停/}).click();
+ await page.waitForTimeout(100);
+ assert.equal(await buffering.getByRole('alert').count(),0,'intentional pause is not a playback error');
+ release();
+ await page.waitForFunction(()=>document.querySelector('.activity-voice-player audio').readyState>=2);
+ await buffering.getByRole('button',{name:/播放/}).click();
+ await page.waitForFunction(()=>!document.querySelector('.activity-voice-player audio').paused);
  assert.deepEqual(errors,[]);
  console.log('PASS playback, pause, seek, keyboard, end, retry, exclusive playback and 8 responsive screenshots; no business writes');
 } finally { await browser.close(); }
