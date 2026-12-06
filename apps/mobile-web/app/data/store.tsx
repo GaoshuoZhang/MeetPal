@@ -89,7 +89,7 @@ export const apiRepository = {
         }
         throw error;
       }
-      if (ticket !== sequence) return;
+      if (ticket !== sequence) return false;
       input = nextInput;
       if (current.identity !== next.identity)
         drafts = readDrafts(next.identity);
@@ -98,9 +98,17 @@ export const apiRepository = {
         drafts: {},
         largeText: current.largeText,
       };
+      if (!nextInput.city) {
+        const city = next.geo?.city === "海外" ? "海外" : supportedCity(next.geo?.city);
+        try {
+          if (city) localStorage.setItem("meetpal-last-located-city", city);
+          else if (nextInput.coordinates) localStorage.removeItem("meetpal-last-located-city");
+        } catch { /* Storage may be unavailable in private browsing. */ }
+      }
       warning = "";
       needsSync = false;
       notify();
+      return true;
     } finally {
       activeRefreshes--;
     }
@@ -108,7 +116,7 @@ export const apiRepository = {
   refreshInBackground(): Promise<void> {
     if (backgroundLoad) return backgroundLoad;
     if (activeRefreshes) return Promise.resolve();
-    backgroundLoad = this.refresh()
+    backgroundLoad = this.refresh().then(() => {})
       .catch(() => {})
       .finally(() => {
         backgroundLoad = undefined;
@@ -132,8 +140,12 @@ export const apiRepository = {
     try {
       current.largeText = localStorage.getItem("meetpal-large-text") === "1";
       input.city = supportedCity(localStorage.getItem("meetpal-city"));
+      if (!input.city) {
+        const saved = localStorage.getItem("meetpal-last-located-city");
+        input.locatedCity = saved === "海外" ? "海外" : supportedCity(saved);
+      }
     } catch {}
-    load = this.refresh();
+    load = this.refresh().then(() => {});
     try {
       await load;
     } finally {
@@ -145,10 +157,10 @@ export const apiRepository = {
     const position = await currentPosition();
     if (ticket !== locationRequest) return;
     // A transient GPS/IP failure must not replace the last usable location.
-    if (!position.coordinates && !position.locatedCity)
+    if (!position.coordinates && position.locatedCity !== "海外" && !supportedCity(position.locatedCity))
       throw new Error("暂时无法更新位置，请稍后重试。");
-    await this.refresh(position, false);
-    if (ticket !== locationRequest) return;
+    const applied = await this.refresh(position, false);
+    if (!applied || ticket !== locationRequest) return;
     try {
       localStorage.removeItem("meetpal-city");
     } catch {}
@@ -159,8 +171,8 @@ export const apiRepository = {
     const ticket = ++locationRequest;
     selectingCity++;
     try {
-      await this.refresh({ city: selected }, false);
-      if (ticket !== locationRequest) return;
+      const applied = await this.refresh({ city: selected }, false);
+      if (!applied || ticket !== locationRequest) return;
       try {
         localStorage.setItem("meetpal-city", selected);
       } catch {}

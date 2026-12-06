@@ -6,10 +6,12 @@ try {
   let city = "海口市",
     lookups = 0,
     hold = false,
+    fail = false,
     release;
   let started;
   await c.route("**/api/v1/geo/location", async (r) => {
     lookups++;
+    if (fail) return r.abort();
     const result = city;
     if (hold) {
       started?.();
@@ -45,6 +47,21 @@ try {
     .waitFor();
   await p.getByRole("button", { name: "关闭弹窗", exact: true }).click();
   console.log("PASS returning refreshes location and coalesces resume events");
+  assert.equal(await p.evaluate(()=>localStorage.getItem("meetpal-last-located-city")),"三亚市");
+  fail = true;
+  before = lookups;
+  await p.reload();
+  await p.locator(".city-name").getByText("三亚市", { exact: true }).waitFor();
+  await p.waitForTimeout(300);
+  assert(lookups > before, "automatic location is retried after restoration");
+  assert.equal(await p.locator(".city-name").innerText(), "三亚市");
+  assert.equal(await p.getByText("先选择您所在的城市",{exact:true}).count(),0);
+  fail = false;
+  city = "无效城市";
+  await p.evaluate(()=>window.dispatchEvent(new Event("focus")));
+  await p.waitForTimeout(300);
+  assert.equal(await p.locator(".city-name").innerText(), "三亚市");
+  console.log("PASS reload restores automatic city despite failed or invalid location lookup");
   hold = true;
   city = "北京市";
   const lookupStarted = new Promise((resolve) => (started = resolve));
@@ -66,6 +83,11 @@ try {
   console.log(
     "PASS explicit city wins pending auto-location; later return preserves manual choice",
   );
+  await p.reload();
+  await p.locator(".city-name").getByText("海口市", { exact: true }).waitFor();
+  await p.waitForTimeout(300);
+  assert.equal(lookups, before, "initial automatic lookup must not override a saved manual city");
+  console.log("PASS reload preserves manual city without starting automatic location");
   await c.close();
   const gps = await b.newContext({
     permissions: ["geolocation"],

@@ -44,7 +44,7 @@ export function HeaderControls({ hideCity = false, cityOnly = false }: { hideCit
   useEffect(() => {
     if (!attempted) {
       attempted = true;
-      void locate();
+      if (db.geo?.mode !== "manual") void locate();
     }
   }, []);
 
