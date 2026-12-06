@@ -283,7 +283,16 @@ export function register(db: Database, id: string, meeting: Meeting) {
     Object.keys(a.registrations).length >= a.capacity
   )
     throw new DomainError("CONFLICT", "最后一个名额已被报走，请看看其他邀约。");
+  const newlyRegistered = !a.registrations[user];
   a.registrations[user] = { meeting, attendance: "pending" };
+  if (newlyRegistered)
+    announce(
+      db,
+      [a.hostId],
+      "您的活动有新报名",
+      `${db.names?.[user] || "一位参与者"}报名了「${a.title}」。请查看报名名单。`,
+      `/manage/activities/${a.id}`,
+    );
 }
 export function cancelRegistration(db: Database, id: string) {
   const user = requireUser(db),
@@ -293,7 +302,15 @@ export function cancelRegistration(db: Database, id: string) {
       "CONFLICT",
       "活动已开始，不能取消报名。未到场时可以告知今天来不了。",
     );
+  if (!a.registrations[user]) return;
   delete a.registrations[user];
+  announce(
+    db,
+    [a.hostId],
+    "有参与者取消报名",
+    `${db.names?.[user] || "一位参与者"}取消了「${a.title}」的报名。请查看最新名单。`,
+    `/manage/activities/${a.id}`,
+  );
 }
 export function cannotAttend(db: Database, id: string) {
   const user = requireUser(db),

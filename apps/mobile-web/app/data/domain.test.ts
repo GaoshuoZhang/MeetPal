@@ -71,6 +71,50 @@ test("unlimited activity accepts registrations beyond the former capacity", () =
   }
 });
 
+test("registration changes notify only the host once per actual transition", () => {
+  const db = createSeed(), activity = db.activities[0];
+  activity.date = "2099-01-01";
+  activity.registrations = {};
+  activity.destination = "公园南门";
+  activity.allowDestination = true;
+  db.identity = Object.keys(residents).find(id => id !== activity.hostId)!;
+  db.names = { [db.identity]: "王阿姨" };
+  db.notices = [];
+  register(db, activity.id, "origin");
+  assert.equal(db.notices.length, 1);
+  assert.equal(db.notices[0].userId, activity.hostId);
+  assert.equal(db.notices[0].href, `/manage/activities/${activity.id}`);
+  assert(db.notices[0].body.includes("王阿姨"));
+  assert(db.notices[0].body.includes(activity.title));
+  assert.equal(db.notices[0].readAt, undefined);
+  register(db, activity.id, "origin");
+  register(db, activity.id, "destination");
+  assert.equal(db.notices.length, 1, "retry and meeting changes are not new registrations");
+  cancelRegistration(db, activity.id);
+  assert.equal(db.notices.length, 2);
+  assert.equal(db.notices[0].userId, activity.hostId);
+  assert(db.notices[0].body.includes("取消"));
+  cancelRegistration(db, activity.id);
+  assert.equal(db.notices.length, 2, "duplicate cancellation does not notify again");
+  register(db, activity.id, "origin");
+  assert.equal(db.notices.length, 3, "joining again is a new transition");
+});
+
+test("failed registrations and cancellations do not send notifications", () => {
+  const db = createSeed(), activity = db.activities[0];
+  activity.date = "2099-01-01";
+  db.identity = activity.hostId;
+  db.notices = [];
+  assert.throws(() => register(db, activity.id, "origin"));
+  db.identity = "new-participant";
+  activity.capacity = 1;
+  activity.registrations = { existing: { meeting: "origin", attendance: "pending" } };
+  assert.throws(() => register(db, activity.id, "origin"));
+  activity.status = "cancelled";
+  assert.throws(() => cancelRegistration(db, activity.id));
+  assert.equal(db.notices.length, 0);
+});
+
 test("unchanged venue JSON key order does not propose a location edit", () => {
   const db = createSeed(),
     team = db.teams.find((t) => t.id === "fishing")!;
