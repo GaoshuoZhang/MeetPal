@@ -5,6 +5,53 @@ import { locatedCity, supportedCity } from "@meetpal/domain";
 
 const coordinates = { latitude: 20.1, longitude: 110.4 };
 
+test("a pending mobile permission prompt falls back to IP after seven seconds", async (t) => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator")!;
+  let lateSuccess: PositionCallback | undefined;
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: { geolocation: { getCurrentPosition(success: PositionCallback) { lateSuccess = success; } } },
+  });
+  t.after(() => Object.defineProperty(globalThis, "navigator", descriptor));
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async (_path: string, init?: RequestInit) => {
+    requests++;
+    assert.equal(init?.body, "{}");
+    return Response.json({ locatedCity: "海口市", scope: [] });
+  });
+  const pending = currentPosition();
+  t.mock.timers.tick(6999);
+  assert.equal(requests, 0);
+  t.mock.timers.tick(1);
+  assert.equal((await pending).locatedCity, "海口市");
+  lateSuccess!({ coords: coordinates } as GeolocationPosition);
+  await Promise.resolve();
+  assert.equal(requests, 1);
+});
+
+for (const outcome of ["failed", "empty"] as const) {
+  test(`GPS lookup ${outcome} still falls back to visitor IP`, async (t) => {
+    const descriptor = Object.getOwnPropertyDescriptor(globalThis, "navigator")!;
+    Object.defineProperty(globalThis, "navigator", {
+      configurable: true,
+      value: { geolocation: { getCurrentPosition(success: PositionCallback) { success({ coords: coordinates } as GeolocationPosition); } } },
+    });
+    t.after(() => Object.defineProperty(globalThis, "navigator", descriptor));
+    const bodies: unknown[] = [];
+    t.mock.method(globalThis, "fetch", async (_path: string, init?: RequestInit) => {
+      const body = JSON.parse(init?.body as string);
+      bodies.push(body);
+      if (body.coordinates) return outcome === "failed"
+        ? Response.json({ message: "provider unavailable" }, { status: 503 })
+        : Response.json({ scope: [] });
+      return Response.json({ locatedCity: "海口市", scope: [] });
+    });
+    assert.equal((await currentPosition()).locatedCity, "海口市");
+    assert.deepEqual(bodies, [{ coordinates }, {}]);
+  });
+}
+
 test("location names follow the mainland / Hong Kong / Macao / Taiwan / overseas scope", () => {
   const cases = [
     [{ countryCode: "CN", city: "海口" }, "海口市"],
