@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type ReactNode,
@@ -134,6 +135,10 @@ export const apiRepository = {
     if (selectingCity) return Promise.resolve();
     if (input.city) return this.refreshInBackground();
     if (resumeLoad) return resumeLoad;
+    // Refresh cached-city activities without waiting for GPS/provider latency.
+    void this.refreshInBackground();
+    if (["locating", "retrying", "loading"].includes(locationStatus))
+      return Promise.resolve();
     resumeLoad = this.locate(current.location === "none" ? 2 : 0)
       .catch(() => {})
       .finally(() => {
@@ -284,30 +289,46 @@ export function ApiProvider({ children }: { children: ReactNode }) {
   const [ready, setReady] = useState(false),
     [error, setError] = useState("");
   const [openingAttempt, setOpeningAttempt] = useState(0);
+  const opening = useRef(false);
   async function open() {
-    setError("");
-    for (let attempt = 0; attempt < 3; attempt++) {
-      setOpeningAttempt(attempt);
-      try {
-        await apiRepository.initialize();
-        setReady(true);
-        return;
-      } catch (e) {
-        if (attempt === 2) setError((e as Error).message);
-        else await new Promise(resolve => setTimeout(resolve, 1200));
+    if (opening.current) return;
+    opening.current = true;
+    try {
+      setError("");
+      for (let attempt = 0; attempt < 3; attempt++) {
+        setOpeningAttempt(attempt);
+        try {
+          await apiRepository.initialize();
+          setReady(true);
+          return;
+        } catch (e) {
+          if (attempt === 2) setError((e as Error).message);
+          else await new Promise(resolve => setTimeout(resolve, 1200));
+        }
       }
+    } finally {
+      opening.current = false;
     }
   }
   useEffect(() => {
     void open();
   }, []);
   useEffect(() => {
+    const reconnect = () => {
+      if (!ready) void open();
+      else if (document.visibilityState === "visible")
+        void apiRepository.refreshOnReturn();
+    };
+    window.addEventListener("online", reconnect);
+    return () => window.removeEventListener("online", reconnect);
+  }, [ready]);
+  useEffect(() => {
     document.documentElement.classList.toggle("large-text", db.largeText);
   }, [db.largeText]);
   useEffect(() => {
     if (!ready) return;
     const refresh = () => {
-      if (document.visibilityState === "visible")
+      if (navigator.onLine && document.visibilityState === "visible")
         void apiRepository.refreshInBackground();
     };
     const timer = setInterval(refresh, 5000);
