@@ -1,4 +1,3 @@
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
 import {
   BadRequestException,
   ServiceUnavailableException,
@@ -6,6 +5,8 @@ import {
 import { z } from "zod";
 import type { PrismaClient } from "./generated/prisma/client";
 import { locked } from "./repository";
+import { open, seal } from "./config-crypto";
+import { publicAiAvailability } from "./ai-settings";
 
 export const settingsSchema = z
   .object({
@@ -30,30 +31,6 @@ const defaults = {
   loginTemplate: "100001" as const,
   bindTemplate: "100002" as const,
 };
-function key() {
-  const value = process.env.SYSTEM_CONFIG_KEY;
-  if (!value || !/^[a-f0-9]{64}$/i.test(value))
-    throw new ServiceUnavailableException("请先配置服务器的系统配置加密密钥。");
-  return Buffer.from(value, "hex");
-}
-function seal(value: string) {
-  const iv = randomBytes(12),
-    cipher = createCipheriv("aes-256-gcm", key(), iv);
-  const data = Buffer.concat([cipher.update(value, "utf8"), cipher.final()]);
-  return [
-    iv.toString("base64"),
-    cipher.getAuthTag().toString("base64"),
-    data.toString("base64"),
-  ].join(".");
-}
-function open(value: string) {
-  const [iv, tag, data] = value.split(".").map((v) => Buffer.from(v, "base64"));
-  const decipher = createDecipheriv("aes-256-gcm", key(), iv);
-  decipher.setAuthTag(tag);
-  return Buffer.concat([decipher.update(data), decipher.final()]).toString(
-    "utf8",
-  );
-}
 export async function settings(client: Pick<PrismaClient, "systemSetting">) {
   const row = await client.systemSetting.findUnique({
     where: { key: "system" },
@@ -65,6 +42,7 @@ export async function settings(client: Pick<PrismaClient, "systemSetting">) {
 }
 export async function publicSettings(client: PrismaClient) {
   const s = await settings(client);
+  const aiInvitation = await publicAiAvailability(client);
   const demoAccounts = s.demoLoginEnabled
     ? await client.user.findMany({
         where: { isDemo: true, disabled: false, role: "resident" },
@@ -78,6 +56,7 @@ export async function publicSettings(client: PrismaClient) {
     registrationEnabled: s.registrationEnabled,
     demoLoginEnabled: s.demoLoginEnabled,
     demoAccounts,
+    aiInvitation,
   };
 }
 export async function adminSettings(client: PrismaClient) {

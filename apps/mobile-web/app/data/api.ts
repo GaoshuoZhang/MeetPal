@@ -11,7 +11,7 @@ export class ApiError extends Error {
 export async function request<T>(
   path: string,
   body?: unknown,
-  options: { method?: string; idempotencyKey?: string } = {},
+  options: { method?: string; idempotencyKey?: string; voiceDraftVersion?: string | null } = {},
 ): Promise<T> {
   let response: Response;
   try {
@@ -24,9 +24,12 @@ export async function request<T>(
         ...(options.idempotencyKey
           ? { "Idempotency-Key": options.idempotencyKey }
           : {}),
+        ...(options.voiceDraftVersion !== undefined
+          ? { "X-Voice-Draft-Version": options.voiceDraftVersion ?? "none" }
+          : {}),
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(path.startsWith("/geo/") ? 45000 : 12000),
+      signal: AbortSignal.timeout(path.startsWith("/geo/") || path.startsWith("/ai/") ? 45000 : 12000),
     });
   } catch {
     throw new ApiError("网络连接不畅，请检查网络后重试。", 0);

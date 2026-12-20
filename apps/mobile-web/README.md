@@ -18,6 +18,8 @@ pnpm --filter @meetpal/mobile-web test:e2e
 
 端到端检查需要本地 API、客户端服务和 Chrome，请使用独立验收数据库。命令与供应商验证边界见[运维手册](../../docs/operations.md#执行发布前检查)。
 
+语音邀约入口位于 `app/routes/voice-invitation.tsx`。`app/data/ai-invitation.ts` 管理邀约字段及草稿，`app/data/voice-conversation.ts` 处理录音、识别与播报。启用 AI 对话线路后，从 **发起** 进入；线路和测试配置见[运维手册](../../docs/operations.md#ai-线路)。
+
 ## 动画回归
 
 只有“活动”首页卡片与对应活动、小队详情之间使用元素衔接动画。其他页面切换使用基础过渡，普通字号与大字模式共用这一范围。关闭动画或启用减少动态效果时，导航和表单操作仍应可用。

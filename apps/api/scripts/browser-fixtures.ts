@@ -51,7 +51,10 @@ async function main() {
       }),
       teams = await client.team.findMany({ where: { creatorId: user.id } });
     if (mode === "start") {
-      const at = new Date(Date.now() - 3600000);
+      const now = Date.now();
+      const today = localDate(new Date(now).toISOString());
+      const midnight = Date.parse(`${today}T00:00:00+08:00`);
+      const at = new Date(Math.max(now - 3600000, midnight));
       for (const a of activities) {
         const data = a.data as unknown as Activity;
         if (!data.title.startsWith(fixture.title))

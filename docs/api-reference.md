@@ -117,7 +117,7 @@ meta:
 | 方法与路径 | 权限 | 请求 | 成功响应/条件 |
 | --- | --- | --- | --- |
 | `GET /health` | 公开 | 无 | `{status:"ok",database:"up"}`；数据库不可用503 |
-| `GET /settings/public` | 公开 | 无 | `{appName,registrationEnabled,demoLoginEnabled,demoAccounts:[{id,name}]}` |
+| `GET /settings/public` | 公开 | 无 | `{appName,registrationEnabled,demoLoginEnabled,demoAccounts:[{id,name}],aiInvitation:{enabled,transcription,speech}}` |
 | `GET /auth/demo-accounts` | 公开 | 无 | 最多2个 `{id,name}`；关闭时空数组 |
 | `POST /auth/demo-login` | 公开 | `{id:uuid}` | `{status:"authenticated",id}` 并设Cookie；入口关闭或编号不可用403 |
 | `POST /auth/sms/challenges` | 公开 | `{phone}`，大陆11位手机号 | `{challengeId,retryAfter:60,expiresIn:300}` |
@@ -210,6 +210,32 @@ meta:
 `Draft` 必填字段为 `id/step/kind/title/description/place/time/date/cycle/recognition/capacity/duration/effort/cost/trip/destination/arrival/destinationRecognition/allowDestination`，可选 `cover/placeLocation/contactByPhone/destinationLocation/recognitionAudio/destinationRecognitionAudio/costAudio/accessibility/version`。其中 `capacity` 最多2字符、`step` 为0至20；保存允许标题、地点、时间不完整，发布另做完整校验。
 
 封面上传每居民每分钟20次，原始字节不超过2 MiB，Base64最多2,800,000字符。仅接受单帧 JPEG、PNG、WebP，最多40,000,000像素，服务端归一化为最大1600×1200的JPEG。图片地址公开可读，不能用来存储私人文件。
+
+## AI 语音邀约接口
+
+所有接口遵循通用鉴权与同源请求要求。对话线路启用时允许访客使用有限频率的语音邀约请求，正式发布仍必须登录。客户端使用既有活动和小队创建接口及草稿 UUID 作为幂等键。
+
+| 方法与路径 | 请求 | 响应 |
+| --- | --- | --- |
+| POST `/ai/invitation/turn` | `{ intent, text, question, city? }`，intent 为已收集字段；text 为当前居民表达 | `{ patch, clear? }`，结构化新增、修改及明确清除的字段 |
+| POST `/ai/invitation/places` | `{ keywords, scope }` | `{ data: Venue[] }`，最多 5 个地图候选 |
+| POST `/ai/transcription` | `{ audio, mime }`，Base64 录音，webm/mp4/ogg，不超过 2 MiB | `{ text }` |
+| POST `/ai/speech` | `{ text }`，最多 1200 字 | `{ audio, mime }`，MP3 Base64 |
+| GET `/me/voice-draft` | 登录居民 | `{ data, updatedAt }` |
+| PUT `/me/voice-draft` | `{ data, updatedAt }`，完整语音对话草稿和上次读取版本 | `{ updatedAt }`；版本冲突返回 409 |
+| DELETE `/me/voice-draft?id=UUID&updatedAt=时间` | 登录居民、指定草稿 ID；`updatedAt` 可选，提供时检查云端版本 | `{ ok: true }`，仅删除匹配的草稿；版本不一致返回 409 |
+
+意图字段见共享 `InvitationIntent`，包括邀约类型、活动名称、活动介绍、日期、时间、周期、地点关键词、报名人数、费用、体力、碰头方式及出游专属字段。地点由地图服务返回，居民确认具体候选后使用既有 `Venue`。AI 回合本身不写入活动或小队。必要字段由共享校验及后端业务规则判定，模型输出或线路失败时返回 503，客户端保留尚未处理的回答。
+
+语音邀约发布时，创建接口使用 `X-Voice-Draft-Version` 传递云端草稿的 `updatedAt`，没有已知版本时传 `none`。服务端在发布事务中检查同编号的语音草稿版本。已有相同内容的幂等发布记录仍可重试；其他设备更新了草稿时返回 409。
+
+| 方法与路径 | 权限与用途 |
+| --- | --- |
+| GET `/ops/ai/settings` | 管理员，返回三条线路的配置和密钥配置状态 |
+| PATCH `/ops/ai/settings` | 管理员，完整更新 chat、transcription、speech，每条包含 enabled、baseUrl、model、voice、可选 apiKey |
+| POST `/ops/ai/test` | 管理员，传入 `{ kind: "chat" | "transcription" | "speech" }`，测试已保存且启用的线路 |
+
+线路密钥不出现在读取、公开配置或审计响应中。公开设置包含 `aiInvitation: { enabled, transcription, speech }`，这些是能力开关而非供应商在线状态。
 
 ## 地图接口
 
@@ -308,7 +334,7 @@ meta:
 
 ## 外部服务接口
 
-短信、高德和地区识别由 API 调用；出口地址查询由居民浏览器调用。第三方凭据不返回前端。
+短信、高德、地区识别与已启用的 AI 线路由 API 调用；出口地址查询由居民浏览器调用。第三方凭据不返回前端。
 
 | 服务 | 调用与参数 | 输出和失败处理 |
 | --- | --- | --- |
@@ -319,6 +345,9 @@ meta:
 | 高德IP | `/v3/ip`，明确传入公网IPv4 | 城市、矩形中心近似坐标，缓存10分钟；不会省略IP而定位服务器 |
 | 高德行政区 | `/v3/config/district`，父编码、子级1 | 子区域列表，缓存24小时 |
 | 高德地点搜索 | `/v3/place/text`，关键词、区域、每页10条、页码 | 地点与坐标，缓存60秒；街道范围另做逆地理编码核对 |
+| AI 对话理解 | 配置地址下的 `chat/completions`，发送当前字段、问题和居民本轮回答 | 解析并校验 JSON 字段补丁 |
+| AI 语音识别 | 配置地址下的 `audio/transcriptions`，发送录音及模型名 | 返回识别文字 |
+| AI 语音合成 | 配置地址下的 `audio/speech`，发送播报文字、模型和音色 | 返回 MP3 音频 |
 | 浏览器出口查询 | `GET https://api.ipify.org?format=json`，不带 Cookie 或 Referer | 返回 `{ip:string}`，只接受 IPv4，超时 4 秒；仅在本站来源定位不可用时尝试，再向 `/geo/location` 提交该地址 |
 | 海外IP补充 | `https://ipwho.is/{ip}?lang=zh-CN` | 港澳台/海外地区分类及近似坐标；大陆IPv6不据此宣称精确城市，失败返回空scope |
 

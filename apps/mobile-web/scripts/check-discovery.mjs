@@ -79,6 +79,8 @@ try {
     latitude: 39.9,
     longitude: 116.4,
   };
+  // Start a new location scenario without the previous manual city selection.
+  await page.evaluate(() => localStorage.removeItem("meetpal-city"));
   await page.reload();
   await page
     .locator(".discovery-title")

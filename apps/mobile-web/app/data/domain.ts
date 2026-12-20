@@ -29,12 +29,14 @@ async function mutate(
   body: unknown,
   method = "POST",
   idempotencyKey?: string,
+  voiceDraftVersion?: string | null,
 ) {
   let response: MutationResponse | CreatedResource;
   try {
     response = await request<MutationResponse | CreatedResource>(path, body, {
       method,
       idempotencyKey,
+      voiceDraftVersion,
     });
   } catch (error) {
     if (error instanceof ApiError && [401, 409].includes(error.status))
@@ -109,7 +111,7 @@ export const reschedule = (
   });
 export const feedback = (_db: Database, id: string, reason: string) =>
   mutate(`${activity(id)}/feedback`, { reason });
-export function publish(_db: Database, draft: Draft) {
+export function publish(_db: Database, draft: Draft, voiceDraftVersion?: string | null) {
   if (draft.kind === "team") {
     const body: CreateTeamInput = {
       title: draft.title,
@@ -120,7 +122,7 @@ export function publish(_db: Database, draft: Draft) {
       time: draft.time,
       cycle: draft.cycle,
     };
-    return mutate("/teams", body, "POST", draft.id);
+    return mutate("/teams", body, "POST", draft.id, voiceDraftVersion);
   }
   const body: CreateActivityInput = {
     title: draft.title,
@@ -150,7 +152,7 @@ export function publish(_db: Database, draft: Draft) {
         }
       : undefined,
   };
-  return mutate("/activities", body, "POST", draft.id);
+  return mutate("/activities", body, "POST", draft.id, voiceDraftVersion);
 }
 
 export const updateActivityCover = (id: string, cover: string) => mutate(`${activity(id)}/cover`, { cover }, "PUT");

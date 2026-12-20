@@ -173,6 +173,7 @@ export type Database = {
     registrationEnabled: boolean;
     demoLoginEnabled: boolean;
     demoAccounts?: { id: string; name: string }[];
+    aiInvitation?: import("./ai-invitation").AiAvailability;
   };
   now: string;
   location: LocationMode;

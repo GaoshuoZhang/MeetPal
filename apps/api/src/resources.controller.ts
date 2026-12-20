@@ -17,6 +17,7 @@ import {
   UnauthorizedException,
 } from "@nestjs/common";
 import type { Request, Response } from "express";
+import { z } from "zod";
 import type {
   Draft,
   PageResponse,
@@ -64,10 +65,17 @@ export class ResourcesController {
     req: Request,
     action: string,
     args: unknown[],
+    voiceDraftVersion?: string | null,
   ): Promise<MutationResponse> {
     const identity = await this.identity(req);
     rateLimit(`command:${identity}`, 120);
-    return this.app.command(identity, { action, args });
+    return this.app.command(identity, { action, args }, voiceDraftVersion);
+  }
+  private voiceDraftVersion(req: Request) {
+    const value = req.get("X-Voice-Draft-Version");
+    if (value === undefined) return undefined;
+    if (value === "none") return null;
+    return z.iso.datetime().parse(value);
   }
   private async existing(
     req: Request,
@@ -193,7 +201,7 @@ export class ResourcesController {
     @Res({ passthrough: true }) res: Response,
   ): Promise<CreatedResource> {
     const draft = { ...this.draft(req), ...input.createTeam.parse(raw) };
-    const result = await this.command(req, "publish", [draft]);
+    const result = await this.command(req, "publish", [draft], this.voiceDraftVersion(req));
     const id = String(result.result);
     res.setHeader("Location", `/api/v1/teams/${id}`);
     return { data: { id } };
@@ -223,7 +231,7 @@ export class ResourcesController {
         destinationRecognitionAudio: p.trip?.recognitionAudio,
         allowDestination: p.trip?.allowDestination || false,
       };
-    const result = await this.command(req, "publish", [draft]);
+    const result = await this.command(req, "publish", [draft], this.voiceDraftVersion(req));
     const id = String(result.result);
     res.setHeader("Location", `/api/v1/activities/${id}`);
     return { data: { id } };

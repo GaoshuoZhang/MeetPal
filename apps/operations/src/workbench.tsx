@@ -48,7 +48,7 @@ const sections = [
   ["feedback", "居民反馈", "核对问题并回复，居民会收到通知"],
   ["users", "居民账号", "查看居民资料、活动记录和小队，处理账号问题"],
   ["audit", "操作日志", "查看居民操作和后台处理记录"],
-  ["settings", "系统配置", "管理基础设置、地图、短信认证和演示入口"],
+  ["settings", "系统配置", "管理基础设置、地图、短信认证、AI 线路和演示入口"],
 ] as const;
 type Section = (typeof sections)[number][0];
 type Action =
@@ -96,6 +96,7 @@ const actions: Record<string, string> = {
   "ops.phoneView": "查看居民手机号",
   "ops.phoneChange": "更改绑定手机号",
   "ops.settings": "更新系统配置",
+  "ops.ai.settings": "更新 AI 线路配置",
 };
 const attendance: Record<string, string> = {
   present: "已到场",

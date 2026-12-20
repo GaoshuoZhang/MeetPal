@@ -111,8 +111,10 @@ try {
   console.log(
     "PASS account changes load the correct draft; logout resets form; guest login restores existing work or starts a new draft",
   );
-  const trip = snapshot.activities.find((a) => a.destination);
-  assert(trip);
+  const trip = snapshot.activities.find((a) => a.destination) || snapshot.activities[0];
+  assert(trip, "an open activity is required for the destination card fixture");
+  trip.destination ||= "回归测试目的地";
+  trip.arrival ||= trip.time;
   trip.allowDestination = false;
   trip.nearby = "destination";
   snapshot.discoveryIds = [trip.id];

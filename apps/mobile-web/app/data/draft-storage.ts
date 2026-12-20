@@ -16,10 +16,10 @@ const strings = [
   "arrival",
   "destinationRecognition",
 ] as const;
-function record(value: unknown): value is Record<string, unknown> {
+export function record(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
-function isVenue(value: unknown) {
+export function isVenue(value: unknown) {
   if (value === undefined) return true;
   if (!record(value)) return false;
   return (

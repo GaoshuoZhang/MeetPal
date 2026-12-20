@@ -1,4 +1,5 @@
 import { VoicesController } from "./voices.controller";
+import { AiController } from "./ai.controller";
 import { ActivityRolloverService } from "./activity-rollover.service";
 import { CoversController } from "./covers.controller";
 import type { NestExpressApplication } from "@nestjs/platform-express";
@@ -180,6 +181,7 @@ class ApiController {
     GeoController,
     CoversController,
     VoicesController,
+    AiController,
     DraftsController,
     ApiController,
     ResourcesController,

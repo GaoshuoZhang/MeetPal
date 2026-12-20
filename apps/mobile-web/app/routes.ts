@@ -6,6 +6,7 @@ export default [
   route("teams/:id/edit", "routes/team-edit.tsx"),
   route("activities/:id", "routes/activity.tsx"),
   route("start", "routes/start.tsx"),
+  route("start/voice", "routes/voice-invitation.tsx"),
   route("start/:kind", "routes/create.tsx"),
   route("me", "routes/me.tsx"),
   route("me/profile", "routes/profile.tsx"),

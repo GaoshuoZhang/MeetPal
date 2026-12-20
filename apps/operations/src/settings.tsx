@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Alert, Button, Card, Form, Input, Switch } from "antd";
 import { api } from "./api";
+import AiSettings from "./ai-settings";
 type Settings = {
   appName: string;
   amapConfigured: boolean;
@@ -203,6 +204,7 @@ export default function SystemSettings() {
           </div>
         </Form>
       )}
+      <AiSettings />
     </div>
   );
 }

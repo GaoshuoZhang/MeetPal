@@ -246,6 +246,19 @@ h3 {
   width: 100%;
   min-width: 0;
 }
+.ai-settings-content { display: grid; gap: 16px; }
+.ai-line-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  margin-bottom: 20px;
+}
+.ai-line-grid .ant-card { min-width: 0; }
+.ai-line-grid .settings-help { min-height: 44px; margin-bottom: 16px; }
+@media (max-width: 1279px) {
+  .ai-line-grid { grid-template-columns: minmax(0, 1fr); }
+  .ai-line-grid .settings-help { min-height: auto; }
+}
 .settings-form {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.7fr);

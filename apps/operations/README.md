@@ -23,5 +23,6 @@ pnpm --filter @meetpal/operations test:e2e
 - `src/resource-detail.tsx`：活动与小队详情、封面预览、语音、目的地、报名及成员信息。
 - `src/resident-detail.tsx`：居民资料与相关记录。
 - `src/settings.tsx`：业务配置、地图和短信服务设置。
+- `src/ai-settings.tsx`：AI 对话、语音识别和语音合成线路配置及测试。
 
 详情及配置模块按需加载，语音使用 `preload="none"`。列表支持每页 10、20 或 50 条，但筛选和分页仍在完整状态读取后由客户端完成。操作日志仅展示最近 200 条，不能作为完整历史导出。

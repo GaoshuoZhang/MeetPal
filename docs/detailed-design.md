@@ -51,6 +51,8 @@ classDiagram
 | `DraftsController` | 账号隔离草稿、版本校验 | 数据库行锁；不完整输入与发布输入分开校验 |
 | `CoversController` | 图片解码、归一化、存储和下载 | sharp、`CoverImage`；业务关联由命令层检查 |
 | `VoicesController` | 录音上传、格式检查与范围下载 | `VoiceClip`；新增引用由命令层检查归属 |
+| `AiController`、`ai-provider` | AI 线路设置、语音识别与合成、对话字段提取、语音草稿 | 管理员鉴权、供应商线路、地图服务与发布规则 |
+| `ai-settings`、`config-crypto` | AI 线路开关、模型及凭据 | 线路独立配置；密钥使用系统配置密钥加密 |
 | `ActivityRolloverService` | 启动补处理与零点结束过期活动 | 全局变更锁；保留已有到场结果 |
 | `repository` | 读取领域状态，持久化前后差异 | Prisma 事务、关系级联和全局变更锁 |
 | `settings` | 公共配置、管理员配置、凭据加密 | 环境密钥和系统配置表 |
@@ -78,7 +80,7 @@ Prisma 将业务实体分成固定列和 JSON 数据。下表列出所有模型�
 | `Audit` | `id varchar(64)=uuid`、`actorId varchar(64)`、`action varchar(64)`、`targetId varchar(64)`、`detail json`、`createdAt datetime=now` | PK `id`；操作者和目标为逻辑关联 |
 | `MutationLock` | `id int` | PK `id`；业务使用编号 1 的行 |
 | `SmsChallenge` | `id varchar(64)`、`phone varchar(20)`、`purpose varchar(16)`、`userId varchar(64)?`、`scheme varchar(64)`、`status varchar(16)`、`attempts int=0`、`ticketHash varchar(64)?`、`expiresAt datetime`、`createdAt datetime=now` | PK `id`；UQ `ticketHash`；索引 `(phone,createdAt)`、`expiresAt` |
-| `SystemSetting` | `key varchar(64)`、`value json`、`updatedAt datetime` | PK `key`；更新时刷新时间；系统配置使用键 `system` |
+| `SystemSetting` | `key varchar(64)`、`value json`、`updatedAt datetime` | PK `key`；系统设置使用 `system`，AI 线路使用 `ai-invitation` |
 | `InvitationDraft` | `userId varchar(64)`、`slot varchar(80)`、`data json`、`updatedAt datetime` | 联合 PK `(userId,slot)`；账号外键级联删除 |
 | `CoverImage` | `id varchar(36)`、`ownerId varchar(64)`、`data longblob`、`createdAt datetime=now` | PK `id`；索引 `ownerId`；没有账号或资源外键 |
 | `VoiceClip` | `id varchar(36)`、`ownerId varchar(64)`、`mime varchar(40)`、`data longblob`、`createdAt datetime=now` | PK `id`；索引 `ownerId`；没有账号或资源外键 |
@@ -110,6 +112,8 @@ erDiagram
 | `Feedback` | `id/userId/activityId/reason/at`；状态与回复来自固定列 |
 | `Draft` | 计划和活动字段、`id/kind/step`、字符串 `capacity/duration`、`trip`、可选 `version`；目的地字段平铺 |
 | `SystemSetting.value` | 应用名、注册/演示/短信开关、签名和模板号；`credentials`、`mapCredential` 存加密值 |
+| `VoiceInvitation` | 草稿编号、`intent`、已选地点、地点候选、最近回答及待处理回答 |
+| `ai-invitation` 设置 | 对话、识别、合成线路分别保存开关、基础地址、模型、音色及加密凭据 |
 
 `art` 是 `chess/walk/fishing/coast` 之一，用于没有上传照片时的示意图。`cover` 是站内 `/api/v1/covers/{uuid}`，空字符串表示恢复示意图。语音字段使用 `/api/v1/voices/{uuid}`；展示时优先播放录音，不把“语音说明”占位文本当作实际内容。
 
@@ -182,7 +186,11 @@ stateDiagram-v2
 
 ## 草稿、图片与前端状态
 
-填写中的草稿以账号分区写入浏览器 `localStorage`，显式保存才写入云端。云端槽位为 `activity`、`team` 或 `edit-{teamId}`，用 `updatedAt` 检查其他页面是否已修改；发布成功删除同草稿编号的云端记录。
+填写中的草稿以账号分区写入浏览器 `localStorage`，显式保存才写入云端。手动表单槽位为 `activity`、`team` 或 `edit-{teamId}`，语音对话使用 `voice` 槽位。两种草稿均通过 `updatedAt` 检查并发修改，并在发布后清理同编号的云端记录。
+
+语音对话保留已确认的字段和待处理回答。AI 返回字段补丁后，客户端合并当前意图，并根据缺项继续追问。地点从地图候选中选择，摘要经过居民确认后转为 `Draft`。客户端运行现有表单校验，再调用活动或小队创建接口；服务端继续校验业务规则和幂等键。
+
+浏览器单独记录本地草稿所基于的云端版本。账号草稿已更新时，居民可打开云端版本，并在本机保留原稿。游客登录后的会话使用独立的本机存储槽，避免覆盖账号已有草稿。语音发布携带草稿版本，服务端在发布事务内检查；冲突时不创建邀约。
 
 图片选择组件接受不超过20 MiB的照片，先缩放转JPEG再上传；API独立限制收到的图片为单帧JPEG、PNG或WebP。API收到的解码字节不超过2 MiB，像素不超过40,000,000；输出在1600×1200内等比缩小，不放大，转JPEG并去除原始元信息。详情页采用4:3显示框，不要求原始照片恰好为该比例。
 
@@ -206,6 +214,7 @@ stateDiagram-v2
 | 活动/报名 | 最后名额并发、不限人数、开始时间边界、发起人权限、到场及结束状态 |
 | 登录/手机号 | 挑战单次消费、错误次数、过期、停用、注册关闭、换号冲突与会话撤销 |
 | 草稿/发布 | 跨账号隔离、版本冲突、同键重试、不同内容复用键、发布后草稿清除 |
+| AI 语音邀约 | 线路配置与密钥隔离、追问与修改、地点确认、对话草稿恢复、明确发布确认 |
 | 地图/封面 | 服务错误、缓存失效、坐标系、他人封面引用、非法格式和像素上限 |
 | 页面 | 320像素窄屏、大字模式、焦点恢复、实际入口导航、滚动与点击反馈 |
 

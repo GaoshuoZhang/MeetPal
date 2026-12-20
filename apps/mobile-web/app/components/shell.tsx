@@ -25,6 +25,7 @@ const positions = new Map<string, number>();
 function pageTitle(path: string) {
   if (path === "/") return "附近的邀约";
   if (path === "/start") return "发起一个邀约";
+  if (path === "/start/voice") return "语音发起邀约";
   if (path === "/me/profile") return "个人资料";
   if (path === "/me") return "我的";
   if (path === "/me/teams") return "我的小队";

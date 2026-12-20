@@ -110,7 +110,7 @@ export class ApplicationService {
     state.settings = config;
     return state;
   }
-  async command(identity: string, raw: unknown) {
+  async command(identity: string, raw: unknown, voiceDraftVersion?: string | null) {
     const command = commands.parse(raw);
     return locked(this.database.client, async (tx) => {
       const user = await tx.user.findUnique({ where: { id: identity } });
@@ -139,6 +139,15 @@ export class ApplicationService {
               message: "这份草稿已经发布过。要发起新的邀约，请重新填写。",
             });
           return { result: existing.entityId };
+        }
+        if (voiceDraftVersion !== undefined) {
+          const voiceDraft = await tx.invitationDraft.findUnique({
+            where: { userId_slot: { userId: identity, slot: "voice" } },
+          });
+          const sameDraft = voiceDraft && (voiceDraft.data as { id?: string }).id === id;
+          if ((voiceDraftVersion !== null && (!sameDraft || voiceDraft.updatedAt.toISOString() !== voiceDraftVersion)) ||
+              (voiceDraftVersion === null && sameDraft))
+            throw new ConflictException("语音草稿已在其他页面更新，请重新核对后发布。");
         }
       }
       const state = await readState(tx, identity),

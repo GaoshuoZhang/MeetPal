@@ -51,7 +51,7 @@ export async function api<T>(
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "X-Meetpal-Request": "1" },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(path.startsWith("/ai/") ? 45000 : 15000),
     });
   } catch {
     throw new ApiError("无法连接服务，请检查网络后重试。", 0);
