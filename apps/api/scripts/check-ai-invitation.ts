@@ -110,6 +110,12 @@ async function main() {
     assert.deepEqual(publicSettings.data.aiInvitation, { enabled: true, transcription: true, speech: true });
     assert(!JSON.stringify(publicSettings.data).includes(baseUrl));
     for (const kind of ["chat", "transcription", "speech"]) assert.equal((await call("/ops/ai/test", { kind, version: saved.data[kind].version })).status, 201);
+    const planAsr = { ...line, baseUrl: "wss://openspeech.bytedance.com/api/v3/plan/sauc/bigmodel_nostream", model: "volc.seedasr.sauc.duration" };
+    const plan = await call("/ops/ai/settings", { ...config, transcription: planAsr, versions: versionsOf(saved.data) }, "PATCH");
+    assert.equal(plan.status, 200);
+    assert.equal((await call("/settings/public", undefined, "GET", "")).data.aiInvitation.transcriptionFormat, "wav");
+    const restored = await call("/ops/ai/settings", { ...config, versions: versionsOf(plan.data) }, "PATCH");
+    assert.equal(restored.status, 200);
     const invalid = await call("/ai/invitation/turn", { intent: {}, text: "无效输出", question: "测试" }, "POST", "");
     assert.equal(invalid.status, 401);
     for (const endpoint of ["/ai/invitation/places", "/ai/transcription", "/ai/speech"])
@@ -117,7 +123,7 @@ async function main() {
     console.log("PASS AI 线路鉴权、密钥加密和脱敏、三类线路测试及异常响应");
 
     const disabledVoice = { ...line, enabled: false, apiKey: "" };
-    const updated = await call("/ops/ai/settings", { chat: { ...line, apiKey: "" }, transcription: disabledVoice, speech: disabledVoice, versions: versionsOf(saved.data) }, "PATCH");
+    const updated = await call("/ops/ai/settings", { chat: { ...line, apiKey: "" }, transcription: disabledVoice, speech: disabledVoice, versions: versionsOf(restored.data) }, "PATCH");
     assert.equal(updated.data.chat.keyConfigured, true);
     const context = await browser.newContext({ viewport: { width: 393, height: 852 }, reducedMotion: "reduce" });
     await context.addCookies([

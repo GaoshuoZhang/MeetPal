@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { AiLineKind, InvitationTurnResult } from "@meetpal/domain";
 import type { PrismaClient } from "./generated/prisma/client";
 import { getAiLine } from "./ai-settings";
+import { isVolcPlanAsr, isVolcPlanTts, synthesizeVolcPlan, transcribeVolcPlan } from "./volc-plan-voice";
 
 const optionalText = (max: number) => z.string().trim().min(1).max(max).optional();
 const time = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional();
@@ -113,6 +114,10 @@ export async function invitationTurn(client: PrismaClient, raw: unknown): Promis
 export async function transcribeAudio(client: PrismaClient, audio: Uint8Array, mime: string) {
   const extension = mime === "audio/mp4" ? "m4a" : mime === "audio/ogg" ? "ogg" : mime === "audio/wav" ? "wav" : "webm";
   const line = await getAiLine(client, "transcription");
+  if (isVolcPlanAsr(line.baseUrl)) {
+    if (mime !== "audio/wav") throw new ServiceUnavailableException("请刷新页面后重新录音，识别线路需要 WAV 录音。");
+    return transcribeVolcPlan(line, audio);
+  }
   const deepseek = new URL(line.baseUrl).hostname === "api.deepseek.com";
   if (deepseek && !["audio/wav", "audio/ogg"].includes(mime))
     throw new ServiceUnavailableException("当前识别线路需要 WAV 或 Ogg 录音，请刷新页面后重试。");
@@ -128,9 +133,11 @@ export async function transcribeAudio(client: PrismaClient, audio: Uint8Array, m
 }
 
 export async function synthesizeSpeech(client: PrismaClient, text: string) {
+  const line = await getAiLine(client, "speech");
+  if (isVolcPlanTts(line.baseUrl)) return synthesizeVolcPlan(line, text);
   const response = await providerRequest(client, "speech", "audio/speech", (model, voice) =>
     JSON.stringify({ model, voice, input: text, response_format: "mp3" }),
-  );
+    true, line);
   const data = Buffer.from(await response.arrayBuffer());
   if (!data.length || data.length > 2 * 1024 * 1024)
     throw new ServiceUnavailableException("语音播报暂时无法播放。");

@@ -5,6 +5,7 @@ import type { PrismaClient } from "./generated/prisma/client";
 import { locked, json } from "./repository";
 import { open, seal } from "./config-crypto";
 import { randomUUID } from "node:crypto";
+import { isVolcPlanAsr } from "./volc-plan-voice";
 
 export const lineKinds = ["chat", "transcription", "speech"] as const;
 const key = "ai-invitation";
@@ -30,8 +31,8 @@ function normalizeBaseUrl(raw: string) {
   let url: URL;
   try { url = new URL(raw); }
   catch { throw new BadRequestException("请填写有效的 AI 接口地址。"); }
-  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password || url.search || url.hash)
-    throw new BadRequestException("AI 接口地址须为 HTTP/HTTPS 基础地址，不能包含账号、查询参数或片段。");
+  if ((!['http:', 'https:'].includes(url.protocol) && !isVolcPlanAsr(raw)) || url.username || url.password || url.search || url.hash)
+    throw new BadRequestException("AI 接口地址须为 HTTP/HTTPS 地址，或支持的火山语音识别地址，不能包含账号、查询参数或片段。");
   return url.toString().replace(/\/+$/, "");
 }
 
@@ -55,7 +56,7 @@ export async function getAiAdminSettings(client: PrismaClient): Promise<AiAdminS
 export async function publicAiAvailability(client: PrismaClient): Promise<AiAvailability> {
   const value = await stored(client);
   let deepseek = false;
-  try { deepseek = new URL(value.transcription.baseUrl).hostname === "api.deepseek.com"; } catch {}
+  try { deepseek = new URL(value.transcription.baseUrl).hostname === "api.deepseek.com" || isVolcPlanAsr(value.transcription.baseUrl); } catch {}
   return { enabled: value.chat.enabled, transcription: value.chat.enabled && value.transcription.enabled, speech: value.chat.enabled && value.speech.enabled,
     ...(value.chat.enabled && value.transcription.enabled && deepseek ? { transcriptionFormat: "wav" as const } : {}) };
 }
@@ -70,6 +71,8 @@ export async function saveAiAdminSettings(client: PrismaClient, raw: unknown, ac
     for (const kind of lineKinds) {
       const { apiKey, ...config } = input[kind];
       const baseUrl = normalizeBaseUrl(config.baseUrl);
+      if (baseUrl.startsWith("wss:") && kind !== "transcription")
+        throw new BadRequestException("火山 WebSocket 地址只能用于语音识别线路。");
       if (config.enabled && (!baseUrl || !config.model || (kind === "speech" && !config.voice)))
         throw new BadRequestException("启用的 AI 线路须填写地址、模型，语音合成还需填写音色。");
       if (old[kind].credential && old[kind].baseUrl !== baseUrl && !apiKey && config.enabled)
