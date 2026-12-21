@@ -104,6 +104,9 @@ function pointQuestion(session: VoiceInvitation, point: Point): Question {
       : point === "place" ? "您想在哪里集合呢？" : "这次出游的最终目的地在哪里？",
   };
 }
+function suggestedEffort(title: string) {
+  return /打牌|棋牌|下棋|麻将/.test(title) ? "轻松（按活动内容估计）" : "未说明";
+}
 export function nextQuestion(session: VoiceInvitation, now: string): Question {
   const i = session.intent;
   if (!i.title || !validInvitationTitle(i.title)) return { id: "title", text: "您想约大家一起做什么？" };
@@ -129,16 +132,12 @@ export function nextQuestion(session: VoiceInvitation, now: string): Question {
       if (i.allowDestination && !i.destinationRecognition)
         return { id: "destinationRecognition", text: "直接在目的地会合时，在哪里碰头？" };
     }
-    if (i.capacity === undefined || !/^(?:0|[1-9]\d?)$/.test(i.capacity))
+    if (i.capacity !== undefined && !/^(?:0|[1-9]\d?)$/.test(i.capacity))
       return { id: "capacity", text: "大约能约几位老友？人数也可以不限。" };
-    if (!i.cost) return { id: "cost", text: "参加这次活动需要花钱吗？" };
-    if (!i.effort) return { id: "effort", text: "这次活动比较轻松、中等，还是比较费体力？" };
     if (i.duration && (!(Number(i.duration) > 0) || Number(i.duration) > 999))
       return { id: "duration", text: "预计活动持续几个小时？如果不确定，也可以说不填写时长。" };
-    if (!i.recognition && !i.contactByPhone)
-      return { id: "recognition", text: "到时候老友们怎么认出您呢？您也可以明确同意让报名者在规定时段查看电话。" };
   }
-  return { id: "review", text: "信息都齐了。我念给您听，觉得合适就说确认发布，也可以直接说要修改的内容。" };
+  return { id: "review", text: "我整理好了，请核对。默认内容可以直接告诉我修改，确认无误后再发布。" };
 }
 
 export function mergeIntent(session: VoiceInvitation, patch: InvitationIntent, reply: string, clear: (keyof InvitationIntent)[] = []): VoiceInvitation {
@@ -202,10 +201,10 @@ export function invitationSummary(session: VoiceInvitation) {
       if (i.allowDestination !== undefined) rows.push(["允许目的地会合", i.allowDestination ? "允许" : "不允许"]);
       if (i.destinationRecognition && i.allowDestination) rows.push(["目的地碰头", i.destinationRecognition]);
     }
-    if (i.capacity !== undefined) rows.push(["报名人数", i.capacity === "0" ? "不限" : i.capacity + "人"]);
-    if (i.cost) rows.push(["费用", i.cost]);
-    if (i.effort) rows.push(["体力消耗", i.effort]);
-    if (i.recognition) rows.push(["碰头方式", i.recognition]);
+    rows.push(["报名人数", i.capacity === undefined ? "不限（默认，可修改）" : i.capacity === "0" ? "不限" : i.capacity + "人"]);
+    rows.push(["费用", i.cost || "待商议（可修改）"]);
+    rows.push(["体力消耗", i.effort || suggestedEffort(i.title || "")]);
+    if (i.recognition || !i.contactByPhone) rows.push(["碰头方式", i.recognition || "在集合地点碰面（可修改）"]);
     if (i.contactByPhone) rows.push(["电话授权", "报名者在规定时段可以查看电话"]);
     if (i.duration) rows.push(["预计时长", i.duration + "小时"]);
     if (i.accessibility?.length) rows.push(["无障碍", i.accessibility.join("、")]);
@@ -222,9 +221,9 @@ export function invitationDraft(session: VoiceInvitation): Draft {
     date: i.date || "", time: i.time || "",
     place: session.place?.name || "", placeLocation: session.place,
     cycle: i.cycle || { kind: "daily", calendar: "solar", days: [] },
-    recognition: i.recognition || "", contactByPhone: i.contactByPhone === true,
-    capacity: i.capacity ?? "", duration: i.duration || "",
-    effort: i.effort || "", cost: i.cost || "", accessibility: i.accessibility,
+    recognition: i.recognition || (i.contactByPhone ? "" : "在集合地点碰面"), contactByPhone: i.contactByPhone === true,
+    capacity: i.capacity ?? "0", duration: i.duration || "",
+    effort: i.effort || suggestedEffort(i.title || ""), cost: i.cost || "待商议", accessibility: i.accessibility,
     trip: i.trip === true, destination: session.destination?.name || "", destinationLocation: session.destination,
     arrival: i.arrival || "", destinationRecognition: i.destinationRecognition || "",
     allowDestination: i.allowDestination === true,

@@ -43,7 +43,7 @@ const instructions = [
   "字段：kind=activity（一次）或 team（固定相聚）；title=具体活动名称（例如一起打太极，至少两个汉字），description=基于明确活动内容的简短介绍，可生成；date=YYYY-MM-DD；time=HH:mm；cycle={kind:daily|weekly|monthly,calendar:solar|lunar,days:数字数组}（每周日0周六6，公历每月1-31、农历1-30，每天days=[]）；placeQuery=居民所说的地点或地点修改，使用地点名称，不输出POI或坐标。",
   "其他字段：capacity=字符串1-99或0不限；cost=费用说明；effort=实际体力要求；recognition=碰头辨认方式；contactByPhone=居民明确同意或撤回电话可见授权才输出；duration=小时字符串，可选；trip=明确出游目标地时true、明确取消出游时false；destinationQuery=目的地名称；arrival=预计到达HH:mm；destinationRecognition=目的地碰头方式；allowDestination=是否明确允许目的地会合；accessibility=轮椅友好/拐杖友好/视障友好/听障友好/其它残障友好的数组。",
   "如果居民只说想约人或活动，具体活动不明确，不能生成标题。不要凭空填写人数、费用、体力、地点、时间和周期。只约一次或明确的单个相对日期通常表示activity；‘每周、每月、每天’或长期固定表示team。只说周六而未明确单次或固定时保留kind不变。只说每周但未说哪天时不要生成cycle。只说八点且未明确上午、下午时不要生成time，除非前文问题已明确时段；居民回复上午/下午时结合当前问题提取。",
-  "绝对或相对日期使用给定服务器北京时间推算，当用户只说周末时不要猜哪天。居民说东门、南门，结合已知 placeQuery 生成完整地点。用户纠正时优先使用最后明确的修正。费用、人数、电话授权和地点不能依据模型猜测。对话或发布确认话语若没有新字段，返回 {\"patch\":{}}。",
+  "绝对或相对日期使用给定服务器北京时间推算，当用户只说周末时不要猜哪天。居民说东门、南门，结合已知 placeQuery 生成完整地点。用户纠正时优先使用最后明确的修正。费用、人数、电话授权和地点不能依据模型猜测。活动类型明显时可估计体力消耗，必须标注‘按活动内容估计’，例如打牌可标为‘轻松（按活动内容估计）’；不确定则省略，不要臆测健康风险。对话或发布确认话语若没有新字段，返回 {\"patch\":{}}。",
 ].join("\n");
 
 async function providerRequest(
