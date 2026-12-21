@@ -374,16 +374,16 @@ export default function VoiceInvitationPage() {
         disabled={busy || messageBusy || voice.phase === "processing"} onClick={() => void selectVenue(venue)}>
         <b>{index + 1}. {venue.name}</b><span>{venue.address}</span>
       </button>)}
-      {review && session.intent.kind === "activity" && <section className="invitation-message">
-        <h2>您想对大家说点什么？</h2>
-        <p className="muted">可以录一段语音，随活动一起发布；也可以直接发布。</p>
-        <VoiceRecorder value={messageAudio} onChange={url => { setMessageAudio(url); setMessageAnswered(true); }} onBusyChange={setMessageBusy} onStart={() => { document.querySelectorAll<HTMLAudioElement>(".voice-chat-audio").forEach(audio => audio.pause()); voice.stop(); }} disabled={busy || voice.phase === "processing" || voice.phase === "recording" || voice.phase === "starting"} />
-        {messageAudio && <button type="button" className="voice-invite-link" disabled={messageBusy} onClick={() => { setMessageAudio(undefined); setMessageAnswered(false); }}>删除这段留言</button>}
-      </section>}
       {review && rows.length > 0 && <details className="voice-invite-summary" open>
         <summary>核对邀约信息</summary>
         <h2>{session.intent.title}</h2>
-        <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
+        <dl>
+          {rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}
+          {session.intent.kind === "activity" && <div className="message-review-row"><dt>留言</dt><dd>
+            <VoiceRecorder variant="message" value={messageAudio} onChange={url => { setMessageAudio(url); setMessageAnswered(true); }} onBusyChange={setMessageBusy} onStart={() => { document.querySelectorAll<HTMLAudioElement>(".voice-chat-audio").forEach(audio => audio.pause()); voice.stop(); }} disabled={busy || voice.phase === "processing" || voice.phase === "recording" || voice.phase === "starting"} />
+            {messageAudio && <button type="button" className="message-delete" disabled={messageBusy} onClick={() => { setMessageAudio(undefined); setMessageAnswered(false); }}>删除留言</button>}
+          </dd></div>}
+        </dl>
       </details>}
       <Notice error>{error}</Notice>
       {session.pendingReply && !busy && voice.phase !== "processing" && <div className="voice-invite-extra">

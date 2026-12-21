@@ -1647,31 +1647,34 @@ dialog.cover-viewer::backdrop { background: rgb(0 0 0 / .88); }
 .pull-refresh { transition: height 240ms cubic-bezier(.2, 0, 0, 1); }
 .pull-refresh[data-pulling] { transition: none; }
 @media (prefers-reduced-motion: reduce) { .pull-refresh { transition: none; } }
-.start-hub .form-intro { margin-bottom: 22px; }
-.start-invitations { display: grid; gap: 20px; padding-bottom: 8px; }
-.start-invitation { display: block; min-width: 0; border: 1px solid var(--control-border); border-radius: 18px; overflow: hidden; background: #fff; color: var(--ink); text-decoration: none; }
-.start-scene { display: block; width: 100%; height: auto; aspect-ratio: 3 / 1; object-fit: cover; outline: 1px solid oklch(0 0 0 / .1); outline-offset: -1px; }
-.start-invitation-body { padding: 16px 18px; }
-.start-kind { display: inline-block; color: var(--deep); font-size: .78rem; line-height: 1.5; font-weight: 600; }
-.start-neighbors .start-kind { color: #426449; }
-.start-invitation h2 { margin: 4px 0 6px; font-size: 1.2rem; line-height: 1.4; }
-.start-description { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.6; }
-.start-invitation-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); }
-.start-examples { color: var(--muted); font-size: .75rem; line-height: 1.6; }
-.start-action { display: inline-flex; align-items: center; gap: 8px; color: var(--brand); font-size: .85rem; font-weight: 700; line-height: 1.5; }
+/* Compact choices keep the primary actions visible on small screens. */
+.start-hub { padding-top: 16px; padding-bottom: 12px; }
+.start-hub .form-title { margin-bottom: 12px; }
+.start-invitations { display: grid; gap: 12px; }
+.start-invitation { display: block; min-width: 0; border: 1px solid var(--control-border); border-radius: 16px; overflow: hidden; background: #fff; color: var(--ink); text-decoration: none; }
+.start-scene { display: block; width: 100%; height: clamp(58px, 12vh, 88px); object-fit: cover; }
+.start-invitation-body { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 16px; }
+.start-invitation-copy { min-width: 0; }
+.start-invitation h2 { margin: 0 0 2px; font-size: 1.2rem; line-height: 1.35; }
+.start-description { margin: 0; color: var(--muted); font-size: .9rem; line-height: 1.45; }
+.start-card-arrow { flex: 0 0 auto; color: var(--brand); font-size: 1.1rem; }
 .start-invitation:focus-visible { outline: 3px solid var(--deep); outline-offset: 3px; }
 .start-invitation:active { background: var(--pale); }
-.large-text .start-invitation-foot { flex-direction: column; align-items: flex-start; }
-.large-text .start-action { align-self: flex-end; }
 @media (hover: hover) { .start-invitation:hover { background: #fffaf3; } }
-@media (max-width: 350px) { .start-invitation-body { padding: 14px; } .start-invitation-foot { flex-direction: column; align-items: flex-start; } .start-action { align-self: flex-end; } }
-/* Compact spacing only: never shrink the type to force a one-screen fit. */
-html:not(.large-text) .start-hub { padding-top: 16px; padding-bottom: 16px; }
-html:not(.large-text) .start-hub .form-intro { margin-bottom: 16px; }
-html:not(.large-text) .start-invitations { gap: 14px; padding-bottom: 0; }
-html:not(.large-text) .start-scene { height: auto; aspect-ratio: 3 / 1; object-fit: contain; }
-html:not(.large-text) .start-invitation-body { padding-block: 12px; }
-html:not(.large-text) .start-invitation-foot { margin-top: 10px; padding-top: 8px; }
+@media (max-height: 620px) and (max-width: 480px) {
+  html:not(.large-text) .start-invitation { display: grid; grid-template-columns: 68px minmax(0, 1fr); }
+  html:not(.large-text) .start-scene { width: 68px; height: 100%; min-height: 92px; object-fit: cover; }
+}
+@media (max-width: 480px) {
+  .large-text .start-hub { padding-top: 14px; padding-bottom: 12px; }
+  .large-text .start-hub .form-title { font-size: 30px; line-height: 1.25; }
+  .large-text .start-invitation { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+  .large-text .start-scene { width: 76px; height: 100%; min-height: 110px; object-fit: cover; }
+  .large-text .start-invitation-body { padding: 10px 12px; }
+  .large-text .start-invitation h2 { font-size: 22px; line-height: 1.3; }
+  .large-text .start-description { font-size: 18px; line-height: 1.35; }
+  .large-text .start-card-arrow { font-size: 22px; }
+}
 
 .discovery-date-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; margin-bottom: 6px; }
 .discovery-date-row .today-calendar { margin: 0; white-space: normal; }
@@ -1889,19 +1892,6 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 .large-text .voice-chat-shell .voice-invite-mic { font-size: 22px; }
 .large-text .voice-composer-toggle { flex-basis: 50px; width: 50px; height: 50px; }
 
-/* Keep large-text choices readable while exposing more than one choice on small phones. */
-@media (max-width: 380px) {
-  .large-text .start-hub { padding-top: 14px; padding-bottom: 14px; }
-  .large-text .start-hub .form-title { font-size: 30px; line-height: 1.25; }
-  .large-text .start-hub .form-intro { font-size: 21px; line-height: 1.4; margin: 8px 0 14px; }
-  .large-text .start-invitations { gap: 12px; }
-  .large-text .start-invitation { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
-  .large-text .start-scene { width: 76px; height: 100%; min-height: 142px; aspect-ratio: auto; object-fit: cover; }
-  .large-text .start-invitation-body { padding: 10px 12px; }
-  .large-text .start-kind, .large-text .start-description, .large-text .start-examples, .large-text .start-action { font-size: 18px; line-height: 1.35; }
-  .large-text .start-invitation h2 { font-size: 22px; line-height: 1.25; margin: 3px 0 5px; }
-  .large-text .start-invitation-foot { gap: 5px; margin-top: 8px; padding-top: 7px; }
-}
 .voice-composer-label { font-size: 14px; line-height: 1.15; font-weight: 650; }
 .large-text .voice-composer-label { font-size: 18px; }
 .voice-composer-toggle:has(.voice-composer-label) { display: flex; flex-direction: column; gap: 2px; width: auto; min-width: 52px; height: auto; min-height: 52px; border: 0; border-radius: 10px; }
@@ -1950,15 +1940,16 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 .voice-record-countdown { color: #dbe9df; }
 @media (prefers-reduced-motion: reduce) { .voice-wave-bars i, .voice-thinking i { animation: none; } }
 
-/* Compact creation choices and keep the voice action above the main navigation. */
-.start-invitation-body { padding: 12px 16px; }
-.start-scene, html:not(.large-text) .start-scene { aspect-ratio: 4 / 1; object-fit: cover; }
-.start-invitation h2 { margin: 0 0 4px; }
-.start-invitation-foot { justify-content: flex-end; margin-top: 8px; padding-top: 8px; }
 #form-footer .voice-start-button { display: flex; width: 100%; }
-.invitation-message { margin: 20px 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: var(--paper); }
-.invitation-message h2 { font-size: 1.1em; line-height: 1.4; margin: 0 0 8px; }
-.invitation-message > p { margin-bottom: 12px; }
+.voice-recorder-message { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0; padding: 0; background: transparent; }
+.voice-recorder-message .record-hold { flex: 1 1 10em; width: auto; min-width: 0; min-height: 48px; padding: 8px 10px; font-size: .9em; }
+.message-replay { flex: 1 1 6em; min-height: 48px; padding: 8px 10px; border: 1px solid var(--control-border); border-radius: 10px; color: var(--brand); background: white; font-size: .9em; font-weight: 700; }
+.message-delete { display: inline-flex; align-items: center; min-height: 44px; padding: 4px 0; border: 0; background: transparent; color: var(--deep); text-decoration: underline; text-underline-offset: 3px; font-size: .85em; }
+.message-review-row dd { min-width: 0; }
+.preview-message-row { display: grid; grid-template-columns: minmax(0, 5em) minmax(0, 1fr); align-items: start; gap: 8px; padding: 16px 0; border-bottom: 1px solid var(--line); }
+.preview-message-row > span { color: var(--muted); }
+.preview-message-row > div { min-width: 0; }
+.large-text .preview-message-row { grid-template-columns: 1fr; }
 
 .records-pagination { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 20px; }
 .records-pagination .btn { flex: 1 1 0; width: auto; min-width: 0; padding-inline: 8px; }

@@ -25,6 +25,9 @@ try{
  await page.locator('.screen-content').evaluate(el=>{el.scrollTop=0;});
  assert.equal(await page.getByText('和老友帮一起填写邀约').count(),0);
  assert.equal(await page.locator('.voice-start-panel').count(),0);
+ assert.equal(await page.getByText('想偶尔约一次，还是固定相聚？').count(),0);
+ assert.equal(await page.locator('.start-card-arrow').count(),2);
+ assert.equal(await page.locator('.start-invitation-foot').count(),0);
  snapshot.settings.aiInvitation.enabled=false;await go('/start');
  assert.equal(await page.getByRole('link',{name:'用语音发起活动',exact:true}).count(),0);
  snapshot.settings.aiInvitation.enabled=true;await go('/start');
@@ -76,5 +79,10 @@ try{
    await link.scrollIntoViewIfNeeded();assert(await link.isVisible());const b=await link.boundingBox();assert(b.height>=24);
   }
  }
- assert.deepEqual(errors,[]);console.log('PASS entry links, keyboard, guest login, zero counts, logout failure, narrow/large layouts; logout mocked');
+ for(const [width,height] of [[320,568],[360,640],[393,700]])for(const large of [false,true]){
+  await page.setViewportSize({width,height});await go('/start');
+  await page.evaluate(on=>document.documentElement.classList.toggle('large-text',on),large);
+  assert(await page.locator('.screen-content').evaluate(el=>el.scrollHeight<=el.clientHeight+1), `发起页应完整显示: ${width}x${height} large=${large}`);
+ }
+ assert.deepEqual(errors,[]);console.log('PASS entry links, compact start page, keyboard, guest login, zero counts, logout failure, narrow/large layouts; logout mocked');
 }finally{await browser.close();}

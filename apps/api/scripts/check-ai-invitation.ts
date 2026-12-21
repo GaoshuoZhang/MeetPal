@@ -205,7 +205,7 @@ async function main() {
     await answer("好的");
     await question("信息都齐了，准备发布。");
     assert.equal(await client.activity.count({ where: { hostId: residentId } }), 0);
-    await page.getByRole("heading", { name: "您想对大家说点什么？" }).waitFor();
+    await page.locator(".voice-invite-summary .message-review-row dt").getByText("留言", { exact: true }).waitFor();
     await page.addScriptTag({ content: `
       Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
       class MessageRecorder {
@@ -225,15 +225,15 @@ async function main() {
     const messageRecord = page.getByRole("button", { name: "按住说话，松开发送", exact: true });
     await messageRecord.focus(); await page.keyboard.down("Space"); await page.waitForTimeout(500); await page.keyboard.up("Space");
     await page.getByText("留言录好了，会和活动一起发布。请核对后确认发布。", { exact: true }).waitFor();
-    await page.getByRole("button", { name: "播放语音", exact: true }).waitFor();
-    await page.getByRole("button", { name: "删除这段留言", exact: true }).click();
+    await page.getByRole("button", { name: "重听留言", exact: true }).waitFor();
+    await page.getByRole("button", { name: "删除留言", exact: true }).click();
     await page.evaluate(() => { (window as any).messageTranscript = "不用了"; });
     await messageRecord.focus(); await page.keyboard.down("Space"); await page.waitForTimeout(400); await page.keyboard.up("Space");
     await page.getByText("好的，不录留言。请核对后确认发布。", { exact: true }).waitFor();
-    assert.equal(await page.getByRole("button", { name: "播放语音", exact: true }).count(), 0);
-    const directRecord = page.getByRole("button", { name: "长按录音", exact: false });
+    assert.equal(await page.getByRole("button", { name: "重听留言", exact: true }).count(), 0);
+    const directRecord = page.getByRole("button", { name: "长按语音留言", exact: true });
     await directRecord.focus(); await page.keyboard.down("Space"); await page.waitForTimeout(400); await page.keyboard.up("Space");
-    await page.getByRole("button", { name: "播放语音", exact: true }).waitFor();
+    await page.getByRole("button", { name: "重听留言", exact: true }).waitFor();
     await page.getByRole("button", { name: "确认发布", exact: true }).click();
     await question("活动已发布");
     const activityWithMessage = await client.activity.findFirstOrThrow({ where: { hostId: residentId } });
