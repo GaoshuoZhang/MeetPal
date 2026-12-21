@@ -504,20 +504,24 @@ async function main() {
     await handsFreePage.waitForTimeout(100);
     await handsFreePage.evaluate(() => (window as any).voiceReplies.unshift(""));
     await sendVoice();
-    await handsFreePage.getByRole("heading", { name: "录音已保留在本页" }).waitFor();
+    await handsFreePage.getByRole("heading", { name: "这段录音还没发送" }).waitFor();
     await handsFreePage.getByRole("button", { name: "确认发布", exact: true }).click();
     await handsFreePage.getByText(/还有一段保留的录音/).waitFor();
     assert.equal(await client.activity.count({ where: { hostId: residentId } }), 1);
-    await handsFreePage.getByRole("button", { name: "删除这段录音" }).click();
+    await handsFreePage.getByRole("button", { name: "删除录音，重新说" }).click();
+    await handsFreePage.getByRole("dialog", { name: "删除这段录音？" }).getByRole("button", { name: "确认删除" }).click();
     await handsFreePage.evaluate(() => { (window as any).delayRecognition = true; (window as any).voiceReplies.unshift("中断保留测试"); });
-    await handsFreePage.mouse.move(startX, startY); await handsFreePage.mouse.down();
+    await hold.scrollIntoViewIfNeeded();
+    const nextHold = await hold.boundingBox(); assert(nextHold);
+    await handsFreePage.mouse.move(nextHold.x + nextHold.width / 2, nextHold.y + nextHold.height / 2); await handsFreePage.mouse.down();
     await handsFreePage.waitForTimeout(450);
     await hold.dispatchEvent("pointercancel", { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 });
     await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: true }); document.dispatchEvent(new Event("visibilitychange")); });
     await handsFreePage.waitForTimeout(400); await handsFreePage.mouse.up();
     await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: false }); document.dispatchEvent(new Event("visibilitychange")); });
     await handsFreePage.getByRole("button", { name: "确认发送这段录音" }).waitFor();
-    await handsFreePage.getByRole("button", { name: "删除这段录音" }).click();
+    await handsFreePage.getByRole("button", { name: "删除录音，重新说" }).click();
+    await handsFreePage.getByRole("dialog", { name: "删除这段录音？" }).getByRole("button", { name: "确认删除" }).click();
     await handsFreePage.evaluate(() => { (window as any).voiceReplies.unshift("后台保留测试"); });
     await hold.focus(); await handsFreePage.keyboard.down("Space"); await handsFreePage.waitForTimeout(450);
     await handsFreePage.keyboard.up("Space");
@@ -525,7 +529,8 @@ async function main() {
     await handsFreePage.waitForTimeout(400);
     await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: false }); document.dispatchEvent(new Event("visibilitychange")); (window as any).delayRecognition = false; });
     await handsFreePage.getByRole("button", { name: "确认发送这段录音" }).waitFor();
-    await handsFreePage.getByRole("button", { name: "删除这段录音" }).click();
+    await handsFreePage.getByRole("button", { name: "删除录音，重新说" }).click();
+    await handsFreePage.getByRole("dialog", { name: "删除这段录音？" }).getByRole("button", { name: "确认删除" }).click();
     await sendVoice();
     const publishDialog = handsFreePage.getByRole("dialog", { name: "确认发布邀约？" });
     try { await publishDialog.waitFor({ timeout: 7000 }); }
@@ -553,19 +558,32 @@ async function main() {
         state = "inactive";
         constructor(stream, options) { this.mimeType = options.mimeType; }
         start() { this.state = "recording"; }
-        stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["voice"], { type: this.mimeType }) }); this.onstop?.(); }
+        stop() {
+          this.state = "inactive";
+          const buffer = new ArrayBuffer(44 + 16000), view = new DataView(buffer);
+          const write = (offset, text) => [...text].forEach((ch, i) => view.setUint8(offset + i, ch.charCodeAt(0)));
+          write(0, "RIFF"); view.setUint32(4, buffer.byteLength - 8, true); write(8, "WAVEfmt ");
+          view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+          view.setUint32(24, 16000, true); view.setUint32(28, 32000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+          write(36, "data"); view.setUint32(40, 16000, true);
+          this.ondataavailable?.({ data: new Blob([buffer], { type: this.mimeType }) }); this.onstop?.();
+        }
       }
       window.MediaRecorder = FixtureRecorder;
     ` });
     await recorded.route("**/api/v1/snapshot", async route => {
       const response = await route.fetch();
-      const data = await response.json(); data.settings.aiInvitation.transcription = true;
+      const data = await response.json(); data.settings.aiInvitation.transcription = true; data.settings.aiInvitation.transcriptionFormat = "wav";
       await route.fulfill({ response, json: data });
     });
     let uploads = 0;
     await recorded.route("**/api/v1/ai/transcription", async route => {
       const payload = route.request().postDataJSON();
-      assert(payload.audio && payload.mime.startsWith("audio/"));
+      assert.equal(payload.mime, "audio/wav");
+      const wav = Buffer.from(payload.audio, "base64");
+      assert.equal(wav.subarray(0, 4).toString(), "RIFF");
+      assert.equal(wav.readUInt32LE(24), 16000);
+      assert.equal(wav.readUInt16LE(22), 1);
       uploads++;
       if (uploads === 1) await route.fulfill({ status: 503, json: { message: "模拟识别故障" } });
       else await route.fulfill({ json: { text: "想约大家打太极" } });
@@ -575,14 +593,30 @@ async function main() {
     const recordButton = recordedPage.getByRole("button", { name: "按住说话，松开发送" });
     await recordButton.focus(); await recordedPage.keyboard.down("Space");
     await recordedPage.waitForTimeout(450); await recordedPage.keyboard.up("Space");
-    await recordedPage.getByRole("heading", { name: "录音已保留在本页" }).waitFor();
+    await recordedPage.getByRole("heading", { name: "这段录音还没发送" }).waitFor();
+    await recordedPage.getByText("模拟识别故障", { exact: true }).waitFor();
+    assert.equal(await recordedPage.getByRole("button", { name: "点击开始录音" }).isVisible(), false);
+    assert.equal(await recordedPage.getByRole("button", { name: "按住说话，松开发送" }).isDisabled(), true);
+    await recordedPage.screenshot({ path: resolve(artifact, "voice-pending.png") });
+    for (const width of [320, 393]) {
+      await recordedPage.setViewportSize({ width, height: 852 });
+      await recordedPage.getByRole("button", { name: "使用大字号", exact: true }).click();
+      const geometry = await recordedPage.evaluate(() => ({ width: document.documentElement.scrollWidth, viewport: innerWidth }));
+      assert(geometry.width <= geometry.viewport, `录音恢复界面不能横向溢出：${width}px`);
+      const buttons = await recordedPage.locator(".voice-pending-actions .btn").evaluateAll(items => items.map(item => {
+        const { top, right, bottom, left } = item.getBoundingClientRect(); return { top, right, bottom, left };
+      }));
+      assert(buttons[1].left - buttons[0].right >= 8 || buttons[1].top - buttons[0].bottom >= 8, "录音恢复按钮之间应有间距");
+      if (width === 320) await recordedPage.screenshot({ path: resolve(artifact, "voice-pending-large.png") });
+      await recordedPage.getByRole("button", { name: "使用标准字号", exact: true }).click();
+    }
     assert.equal(uploads, 1);
     assert.equal(await recordedPage.getByRole("button", { name: /^播放我的第/ }).count(), 0);
     await recordedPage.getByRole("button", { name: "先存草稿", exact: true }).click();
     const leaveDialog = recordedPage.getByRole("dialog", { name: "录音还未保存" });
     await leaveDialog.waitFor();
     await leaveDialog.getByRole("button", { name: "继续处理录音" }).click();
-    await recordedPage.getByRole("heading", { name: "录音已保留在本页" }).waitFor();
+    await recordedPage.getByRole("heading", { name: "这段录音还没发送" }).waitFor();
     await recordedPage.getByRole("button", { name: "重试识别", exact: true }).click();
     await recordedPage.getByText("想约大家打太极", { exact: true }).waitFor();
     assert.equal(uploads, 2);
@@ -597,6 +631,7 @@ async function main() {
     await recordedPage.getByRole("button", { name: "重试识别", exact: true }).click();
     await recordedPage.waitForFunction(() => document.querySelectorAll('button[aria-label^="播放我的第"]').length === 2);
     assert.equal(uploads, 3);
+    await recordedPage.getByText("无法长按？", { exact: true }).click();
     await recordedPage.getByRole("button", { name: "点击开始录音" }).waitFor({ state: "visible" });
     await recordedPage.waitForFunction(() => !(document.querySelector('[aria-label="按住说话，松开发送"]') as HTMLButtonElement)?.disabled);
     await recordedPage.evaluate(() => { Object.defineProperty(window, "MediaRecorder", { configurable: true, value: undefined }); });

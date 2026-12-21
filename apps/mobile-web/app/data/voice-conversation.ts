@@ -20,6 +20,26 @@ function asBase64(blob: Blob) {
     reader.readAsDataURL(blob);
   });
 }
+async function asSpeechWav(blob: Blob) {
+  try {
+    const context = new OfflineAudioContext(1, 1, 16000);
+    const decoded = await context.decodeAudioData(await blob.arrayBuffer());
+    if (!decoded.length || decoded.length > 16000 * 46) throw new Error("invalid duration");
+    const bytes = new ArrayBuffer(44 + decoded.length * 2);
+    const view = new DataView(bytes);
+    const write = (offset: number, text: string) => { for (let i = 0; i < text.length; i++) view.setUint8(offset + i, text.charCodeAt(i)); };
+    write(0, "RIFF"); view.setUint32(4, bytes.byteLength - 8, true); write(8, "WAVE"); write(12, "fmt ");
+    view.setUint32(16, 16, true); view.setUint16(20, 1, true); view.setUint16(22, 1, true);
+    view.setUint32(24, 16000, true); view.setUint32(28, 32000, true); view.setUint16(32, 2, true); view.setUint16(34, 16, true);
+    write(36, "data"); view.setUint32(40, decoded.length * 2, true);
+    const channels = Array.from({ length: decoded.numberOfChannels }, (_, channel) => decoded.getChannelData(channel));
+    for (let i = 0; i < decoded.length; i++) {
+      const sample = Math.max(-1, Math.min(1, channels.reduce((sum, channel) => sum + channel[i], 0) / channels.length));
+      view.setInt16(44 + i * 2, sample < 0 ? sample * 32768 : sample * 32767, true);
+    }
+    return new Blob([bytes], { type: "audio/wav" });
+  } catch { throw new Error("手机暂时无法转换录音格式，请换用 Chrome 浏览器或改用文字。"); }
+}
 export function useVoiceConversation(availability: AiAvailability, onText: (text: string, audio: Blob) => void, onError: (message: string) => void) {
   const [phase, setPhase] = useState<Phase>("idle");
   const [secondsLeft, setSecondsLeft] = useState(45);
@@ -45,6 +65,10 @@ export function useVoiceConversation(availability: AiAvailability, onText: (text
     setPhase("idle");
   }
   function failed(message: string) { stop(); callbacks.current.onError(message); }
+  async function transcribe(blob: Blob) {
+    const input = options.current.transcriptionFormat === "wav" ? await asSpeechWav(blob) : blob;
+    return (await request<{ text: string }>("/ai/transcription", { audio: await asBase64(input), mime: input.type.split(";")[0] })).text;
+  }
   async function start() {
     stop();
     const ticket = sequence.current;
@@ -133,21 +157,20 @@ export function useVoiceConversation(availability: AiAvailability, onText: (text
       try {
         let text: string;
         if (options.current.transcription) {
-          const audio = await asBase64(blob);
-          text = (await request<{ text: string }>("/ai/transcription", { audio, mime: mime.split(";")[0] })).text;
+          text = await transcribe(blob);
         } else {
           await Promise.race([recognitionDone, new Promise<void>(resolve => setTimeout(resolve, 3000))]);
           text = recognized;
         }
         if (ticket !== sequence.current) return;
-        if (!text.trim()) throw new Error(recognitionError || "没有听清，请重试识别或改用文字。");
+        if (!text.trim()) throw new Error(recognitionError || (options.current.transcription ? "没有听清，请重试识别或改用文字。" : "手机自带识别没有听清，请重新录音或改用文字。"));
         preserving.current = false;
         if (document.hidden) {
           const pending = { blob, text: text.trim(), reason: "页面转入后台，录音已保留，请确认后再发送。" };
           pendingRef.current = pending; setPendingAudio(pending); setPhase("idle"); return;
         }
         discardPending(); callbacks.current.onText(text.trim(), blob);
-      } catch (error) { if (ticket === sequence.current) { preserving.current = false; const pending = { blob, text: "", reason: (error as Error).message }; pendingRef.current = pending; setPendingAudio(pending); setPhase("idle"); callbacks.current.onError("识别未成功，录音已暂存在本页，请重试或改用文字。"); } }
+      } catch (error) { if (ticket === sequence.current) { preserving.current = false; const pending = { blob, text: "", reason: (error as Error).message }; pendingRef.current = pending; setPendingAudio(pending); setPhase("idle"); } }
     };
     try {
       recorder.start(); setSecondsLeft(45);
@@ -166,13 +189,12 @@ export function useVoiceConversation(availability: AiAvailability, onText: (text
     try {
       let text = pending.text;
       if (!text && options.current.transcription) {
-        const audio = await asBase64(pending.blob);
-        text = (await request<{ text: string }>("/ai/transcription", { audio, mime: pending.blob.type.split(";")[0] })).text;
+        text = await transcribe(pending.blob);
       }
       if (ticket !== sequence.current) return;
       if (!text.trim()) throw new Error("当前浏览器不能重新识别录音，请听录音后改用文字，或联系管理员启用语音识别线路。");
       discardPending(); callbacks.current.onText(text.trim(), pending.blob);
-    } catch (error) { if (ticket === sequence.current) { setPhase("idle"); callbacks.current.onError((error as Error).message); } }
+    } catch (error) { if (ticket === sequence.current) { setPhase("idle"); const next = { ...pending, reason: (error as Error).message }; pendingRef.current = next; setPendingAudio(next); } }
   }
   async function speak(text: string) {
     stop();

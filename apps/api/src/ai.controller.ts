@@ -120,11 +120,12 @@ export class AiController {
     await this.resident(req, "transcription");
     const { audio, mime } = z.object({
       audio: z.string().min(4).max(2800000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
-      mime: z.enum(["audio/webm", "audio/mp4", "audio/ogg"]),
+      mime: z.enum(["audio/webm", "audio/mp4", "audio/ogg", "audio/wav"]),
     }).strict().parse(body);
     const bytes = Buffer.from(audio, "base64");
     const valid = mime === "audio/webm" ? bytes.subarray(0, 4).equals(Buffer.from([0x1a,0x45,0xdf,0xa3])) :
-      mime === "audio/ogg" ? bytes.subarray(0, 4).toString() === "OggS" : bytes.subarray(4, 8).toString() === "ftyp";
+      mime === "audio/ogg" ? bytes.subarray(0, 4).toString() === "OggS" : mime === "audio/wav" ?
+        bytes.subarray(0, 4).toString() === "RIFF" && bytes.subarray(8, 12).toString() === "WAVE" : bytes.subarray(4, 8).toString() === "ftyp";
     if (!valid || bytes.length > 2 * 1024 * 1024) throw new BadRequestException("无法读取录音，请重新录制。");
     return transcribeAudio(this.db.client, bytes, mime);
   }

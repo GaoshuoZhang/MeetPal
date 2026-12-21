@@ -51,10 +51,13 @@ async function providerRequest(
   endpoint: string,
   body: (model: string, voice: string) => BodyInit,
   jsonBody = true,
+  selectedLine?: Awaited<ReturnType<typeof getAiLine>>,
 ) {
-  const line = await getAiLine(client, kind);
+  const line = selectedLine ?? await getAiLine(client, kind);
   try {
-    const response = await fetch(`${line.baseUrl}/${endpoint}`, {
+    const deepseekAsr = kind === "transcription" && new URL(line.baseUrl).hostname === "api.deepseek.com";
+    const url = deepseekAsr ? "https://api.deepseek.com/v1/tools/asr" : `${line.baseUrl}/${endpoint}`;
+    const response = await fetch(url, {
       method: "POST",
       headers: {
         ...(jsonBody ? { "Content-Type": "application/json" } : {}),
@@ -109,13 +112,16 @@ export async function invitationTurn(client: PrismaClient, raw: unknown): Promis
 
 export async function transcribeAudio(client: PrismaClient, audio: Uint8Array, mime: string) {
   const extension = mime === "audio/mp4" ? "m4a" : mime === "audio/ogg" ? "ogg" : mime === "audio/wav" ? "wav" : "webm";
+  const line = await getAiLine(client, "transcription");
+  const deepseek = new URL(line.baseUrl).hostname === "api.deepseek.com";
+  if (deepseek && !["audio/wav", "audio/ogg"].includes(mime))
+    throw new ServiceUnavailableException("当前识别线路需要 WAV 或 Ogg 录音，请刷新页面后重试。");
   const response = await providerRequest(client, "transcription", "audio/transcriptions", (model) => {
     const form = new FormData();
-    form.append("model", model);
-    form.append("language", "zh");
+    if (!deepseek) { form.append("model", model); form.append("language", "zh"); }
     form.append("file", new Blob([Uint8Array.from(audio)], { type: mime }), `voice.${extension}`);
     return form;
-  }, false);
+  }, false, line);
   try {
     return z.object({ text: z.string().max(1200) }).parse(await response.json());
   } catch { throw new ServiceUnavailableException("语音识别结果异常，请重新说一遍。"); }

@@ -54,7 +54,10 @@ export async function getAiAdminSettings(client: PrismaClient): Promise<AiAdminS
 }
 export async function publicAiAvailability(client: PrismaClient): Promise<AiAvailability> {
   const value = await stored(client);
-  return { enabled: value.chat.enabled, transcription: value.chat.enabled && value.transcription.enabled, speech: value.chat.enabled && value.speech.enabled };
+  let deepseek = false;
+  try { deepseek = new URL(value.transcription.baseUrl).hostname === "api.deepseek.com"; } catch {}
+  return { enabled: value.chat.enabled, transcription: value.chat.enabled && value.transcription.enabled, speech: value.chat.enabled && value.speech.enabled,
+    ...(value.chat.enabled && value.transcription.enabled && deepseek ? { transcriptionFormat: "wav" as const } : {}) };
 }
 export async function saveAiAdminSettings(client: PrismaClient, raw: unknown, actorId: string) {
   const input = settingsInput.parse(raw);

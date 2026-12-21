@@ -52,6 +52,7 @@ export type AiAvailability = {
   enabled: boolean;
   transcription: boolean;
   speech: boolean;
+  transcriptionFormat?: "wav";
 };
 
 export type AiLineKind = "chat" | "transcription" | "speech";

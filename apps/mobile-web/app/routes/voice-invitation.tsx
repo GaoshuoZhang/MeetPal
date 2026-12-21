@@ -44,15 +44,15 @@ function VoiceMessagePlayer({ src, onPlay, index }: { src: string; onPlay: () =>
   </>;
 }
 
-function PendingRecording({ blob, reason, retry, discard, edit, retryLabel, busy }: { blob: Blob; reason: string; retry: () => void; discard: () => void; edit: () => void; retryLabel: string; busy: boolean }) {
+function PendingRecording({ blob, reason, retry, discard, edit, retryLabel, busy, canRetry }: { blob: Blob; reason: string; retry: () => void; discard: () => void; edit: () => void; retryLabel: string; busy: boolean; canRetry: boolean }) {
   const [url, setUrl] = useState("");
   useEffect(() => { const value = URL.createObjectURL(blob); setUrl(value); return () => URL.revokeObjectURL(value); }, [blob]);
-  return <section className="voice-invite-summary" aria-label="保留的录音">
-    <h2>录音已保留在本页</h2><p>{reason}</p>
+  return <section className="voice-pending" aria-label="保留的录音">
+    <h2>这段录音还没发送</h2><p>{reason}</p>
     {url && <audio controls src={url} aria-label="重听保留的录音" />}
-    <div className="voice-modal-actions"><button type="button" className="btn" disabled={busy} onClick={retry}>{retryLabel}</button>
-      <button type="button" className="btn secondary" disabled={busy} onClick={edit}>听录音后用文字回答</button>
-      <button type="button" className="btn secondary" disabled={busy} onClick={discard}>删除这段录音</button></div>
+    <div className="voice-pending-actions">{canRetry && <button type="button" className="btn" disabled={busy} onClick={retry}>{retryLabel}</button>}
+      <button type="button" className={canRetry ? "btn secondary" : "btn"} disabled={busy} onClick={edit}>用文字回答</button></div>
+    <button type="button" className="voice-pending-discard" disabled={busy} onClick={discard}>删除录音，重新说</button>
   </section>;
 }
 
@@ -81,6 +81,7 @@ export default function VoiceInvitationPage() {
   const [newPrompt, setNewPrompt] = useState(false);
   const [publishPrompt, setPublishPrompt] = useState(false);
   const [saveRecordingPrompt, setSaveRecordingPrompt] = useState(false);
+  const [discardRecordingPrompt, setDiscardRecordingPrompt] = useState(false);
   const [tapRecording, setTapRecording] = useState(false);
   const [pendingChoice, setPendingChoice] = useState<{ storage: string; draft: VoiceInvitation }[]>();
   const [conflict, setConflict] = useState(false);
@@ -564,8 +565,8 @@ export default function VoiceInvitationPage() {
         <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </details>}
       {voice.pendingAudio && <PendingRecording blob={voice.pendingAudio.blob} reason={voice.pendingAudio.reason}
-        retry={() => void voice.retryPending()} discard={() => { voice.discardPending(); setError(""); }}
-        edit={() => { setTyping(true); setError(""); }} retryLabel={voice.pendingAudio.text ? "确认发送这段录音" : "重试识别"} busy={voice.phase === "processing"} />}
+        retry={() => void voice.retryPending()} discard={() => setDiscardRecordingPrompt(true)}
+        edit={() => { setTyping(true); setError(""); }} retryLabel={voice.pendingAudio.text ? "确认发送这段录音" : "重试识别"} busy={voice.phase === "processing"} canRetry={!!voice.pendingAudio.text || availability.transcription} />}
       <Notice error>{error}</Notice>
       <Notice error>{storageError}</Notice>
       {conflict && <button type="button" className="btn secondary" disabled={busy} onClick={() => void loadCloudDraft()}>查看账号中的较新草稿</button>}
@@ -596,7 +597,7 @@ export default function VoiceInvitationPage() {
             placeholder="输入想说的话" autoFocus />
           <button type="submit" aria-label="发送这句话" disabled={busy || !text.trim()}>发送</button>
         </form> :
-        <button type="button" className="voice-invite-mic" disabled={busy || voice.phase === "processing"}
+        <button type="button" className="voice-invite-mic" disabled={busy || voice.phase === "processing" || !!voice.pendingAudio}
           aria-label="按住说话，松开发送"
           onContextMenu={event => event.preventDefault()}
           onPointerDown={event => {
@@ -626,11 +627,11 @@ export default function VoiceInvitationPage() {
         </button>}
         </div>
         <div className="voice-invite-secondary">
+          {!typing && !voice.pendingAudio && <details className="voice-tap-option"><summary>无法长按？</summary>
           <button type="button" className="btn secondary" disabled={busy || !!voice.pendingAudio}
             onClick={() => { if (tapRecording) { voice.release(); setTapRecording(false); } else { setTapRecording(startHolding()); } }}>
             {tapRecording && voice.phase === "recording" ? "结束录音并发送" : "点击开始录音"}
-          </button>
-          {tapRecording && voice.phase === "recording" && <button type="button" className="btn secondary" onClick={() => { voice.stop(); setTapRecording(false); }}>取消录音</button>}
+          </button></details>}
           {review ? <button type="button" className="btn" disabled={busy} onClick={() => void confirmPublish()}>
             {busy ? "正在发布…" : "确认发布"}
           </button> : null}
@@ -650,6 +651,11 @@ export default function VoiceInvitationPage() {
       <p>草稿只保存邀约信息，不保存这段录音。离开后录音将丢失。</p>
       <div className="voice-modal-actions"><button type="button" className="btn" onClick={() => { setSaveRecordingPrompt(false); void saveAndExit(true); }}>继续保存草稿并离开</button>
         <button type="button" className="btn secondary" onClick={() => setSaveRecordingPrompt(false)}>继续处理录音</button></div>
+    </Modal>}
+    {discardRecordingPrompt && <Modal title="删除这段录音？" close={() => setDiscardRecordingPrompt(false)}>
+      <p>删除后不能恢复，您可以重新录制。</p>
+      <div className="voice-modal-actions"><button type="button" className="btn" onClick={() => { voice.discardPending(); setError(""); setDiscardRecordingPrompt(false); }}>确认删除</button>
+        <button type="button" className="btn secondary" onClick={() => setDiscardRecordingPrompt(false)}>保留录音</button></div>
     </Modal>}
     {blocker.state === "blocked" && <Modal title="录音还未保存" close={() => blocker.reset()}>
       <p>这段录音只保留在本页，离开后将丢失。</p>

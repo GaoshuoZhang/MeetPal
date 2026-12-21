@@ -62,7 +62,9 @@ API 从工作目录上两级读取 `.env`，因此应通过包脚本启动，或
 
 ### AI 线路
 
-在运营后台的 **系统配置 → AI 线路配置** 设置三种能力。基础地址应为兼容服务的 API 前缀，例如 `https://api.openai.com/v1`，程序分别拼接 `chat/completions`、`audio/transcriptions` 和 `audio/speech`。语音合成需要配置音色，服务供应商、模型名称及密钥由管理员根据实际线路填写。
+在运营后台的 **系统配置 → AI 线路配置** 设置三种能力。普通兼容线路的基础地址为 API 前缀，例如 `https://api.openai.com/v1`，程序分别拼接 `chat/completions`、`audio/transcriptions` 和 `audio/speech`。语音合成需要配置音色，服务供应商、模型名称及密钥由管理员根据实际线路填写。语音识别和语音合成是不同能力，合成模型不能填在识别线路使用。
+
+DeepSeek 语音识别填写基础地址 `https://api.deepseek.com/v1` 和有效 API Key；模型名称可填 `deepseek-asr` 作为标记，实际请求使用 DeepSeek 的 `/v1/tools/asr` 接口，不传模型字段。客户端将录音转换为 16 kHz 单声道 WAV，保留原录音供播放。DeepSeek 按音频时长计费，请以供应商当时价格为准。此适配不包括 DeepSeek 语音合成。
 
 默认关闭所有线路，对话线路启用后才出现语音邀约入口。语音识别及合成未启用时尝试浏览器能力。AI 配置独立存放于 `systemSetting` 的 `ai-invitation` 项，密钥采用现有配置加密密钥保护，备份数据库及密钥即可恢复。更换含有密钥的已启用接口地址时需要重新填写该线路的 API Key。
 

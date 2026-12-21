@@ -5,7 +5,7 @@ import { api, ApiError } from "./api";
 
 const lines = [
   { kind: "chat", title: "对话理解", description: "理解居民表达、提取邀约要素，并支持连续追问。", model: "例如：gpt-4.1-mini" },
-  { kind: "transcription", title: "语音识别", description: "将居民录音转为文字。未启用时依赖手机浏览器的识别能力，部分浏览器可能不支持。", model: "例如：whisper-1" },
+  { kind: "transcription", title: "语音识别", description: "将录音转为文字，需要支持语音识别的线路；语音合成模型不能用于识别。DeepSeek 请填写 https://api.deepseek.com/v1、有效密钥及任意非空模型名称。未启用时依赖浏览器识别，部分手机可能不可用。", model: "例如：whisper-1 或 deepseek-asr" },
   { kind: "speech", title: "语音合成", description: "播报追问和邀约核对内容。未启用时依赖手机浏览器的朗读能力，部分浏览器可能不支持。", model: "例如：tts-1" },
 ] as const;
 
