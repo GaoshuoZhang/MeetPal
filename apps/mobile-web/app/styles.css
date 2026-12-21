@@ -5,16 +5,8 @@
 
 /* Application layout around the approved C surfaces and B date cards. */
 /* Continuous voice invitation */
-.voice-start-panel {
-  border: 1px solid var(--control-border);
-  background: var(--pale);
-  border-radius: 16px;
-  padding: 16px;
-  margin-bottom: 16px;
-}
-.voice-start-panel h2 { color: var(--deep); font-size: 1.15em; line-height: 1.4; }
-.voice-start-panel p { margin: 8px 0 14px; color: var(--muted); line-height: 1.5; }
-.voice-start-panel .btn { display: flex; align-items: center; justify-content: center; gap: 9px; }
+.voice-start-button { display: flex; align-items: center; justify-content: center; gap: 9px; width: 100%; margin-bottom: 16px; }
+.large-text .voice-start-button { min-height: 56px; padding-block: 12px; font-size: 22px; }
 .voice-invite { padding-block: 18px; }
 .voice-invite-brand, .voice-invite-question-top {
   display: flex;
@@ -1377,6 +1369,9 @@ body:has(dialog[open]) .app button {
   .start-hub .hub-card:hover, .me-hub .hub-card:hover { background: var(--pale); }
   .person-notices:hover { background: var(--pale); }
 }
+.large-text .nav-card.hub-card { gap: 8px; padding-inline: 12px; }
+.large-text .nav-card .hub-icon { width: 36px; height: 36px; font-size: 20px; }
+.large-text .nav-card .hub-copy > span { font-size: 22px; line-height: 1.5; }
 .me-hub .person { display: flex; align-items: center; gap: 16px; padding: 4px 0 24px; }
 .person-profile { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; min-height: 48px; color: var(--ink); text-decoration: none; border-radius: 12px; }
 .person-notices { display: grid; place-items: center; flex: 0 0 48px; height: 48px; border-radius: 50%; color: var(--brand); font-size: 26px; text-decoration: none; }
@@ -1906,12 +1901,11 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
   .large-text .start-kind, .large-text .start-description, .large-text .start-examples, .large-text .start-action { font-size: 18px; line-height: 1.35; }
   .large-text .start-invitation h2 { font-size: 22px; line-height: 1.25; margin: 3px 0 5px; }
   .large-text .start-invitation-foot { gap: 5px; margin-top: 8px; padding-top: 7px; }
-  .large-text .voice-start-panel { padding: 12px; margin-bottom: 12px; }
-  .large-text .voice-start-panel h2 { font-size: 22px; }
-  .large-text .voice-start-panel p { font-size: 19px; line-height: 1.4; margin: 6px 0 10px; }
 }
 .voice-composer-label { font-size: 14px; line-height: 1.15; font-weight: 650; }
+.large-text .voice-composer-label { font-size: 18px; }
 .voice-composer-toggle:has(.voice-composer-label) { display: flex; flex-direction: column; gap: 2px; width: auto; min-width: 52px; height: auto; min-height: 52px; border: 0; border-radius: 10px; }
+.large-text .voice-composer-toggle { flex-basis: 56px; min-width: 56px; }
 .voice-record-countdown { font-size: 1rem; font-weight: 700; }
 
 /* Voice conversation: keep the message and the recording action in focus. */
@@ -1955,8 +1949,3 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 .voice-record-overlay p { margin: 18px 0 6px; }
 .voice-record-countdown { color: #dbe9df; }
 @media (prefers-reduced-motion: reduce) { .voice-wave-bars i, .voice-thinking i { animation: none; } }
-
-/* 我的页面直接呈现常用记录和待处理提议，避免中间导航页。 */
-.me-section { margin-top: 28px; }
-.me-section > h2 { margin: 0 0 14px; }
-.me-section .teams-layout > .muted { margin-top: 0; }

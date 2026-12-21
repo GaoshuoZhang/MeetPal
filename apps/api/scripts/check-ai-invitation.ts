@@ -162,7 +162,7 @@ async function main() {
     await page.setViewportSize({ width: 393, height: 852 });
     await page.goto("http://127.0.0.1:4311/start");
     try {
-      await page.getByRole("link", { name: /开始语音对话/ }).waitFor({ timeout: 15000 });
+      await page.getByRole("link", { name: /用语音发起活动/ }).waitFor({ timeout: 15000 });
     } catch (error) {
       const snapshot = await call("/snapshot", { city: "海口市" }, "POST", "");
       console.error("Resident snapshot availability:", snapshot.data.settings?.aiInvitation, "Page:", (await page.locator("body").innerText()).slice(0, 1200));
@@ -349,6 +349,8 @@ async function main() {
     const overflow = await page.locator("main").evaluate(el => el.scrollWidth > el.clientWidth + 1);
     assert.equal(overflow, false);
     assert(await page.locator("main").evaluate(el => el.clientHeight >= 250));
+    assert(await page.locator(".voice-composer-label").evaluate(el => parseFloat(getComputedStyle(el).fontSize) >= 18));
+    assert((await page.getByRole("button", { name: "用文字回答" }).boundingBox())!.width >= 56);
     await page.screenshot({ path: resolve(artifact, "voice-large-320.png") });
     assert.deepEqual(errors, []);
     assert(providerCalls > 5);
@@ -447,7 +449,7 @@ async function main() {
     const handsFreePage = await handsFree.newPage();
     handsFreePage.on("pageerror", error => errors.push(error.message));
     await handsFreePage.goto("http://127.0.0.1:4311/start");
-    await handsFreePage.getByRole("link", { name: /开始语音对话/ }).click();
+    await handsFreePage.getByRole("link", { name: /用语音发起活动/ }).click();
     const hold = handsFreePage.getByRole("button", { name: "按住说话，松开发送" });
     async function sendVoice() {
       await hold.focus();

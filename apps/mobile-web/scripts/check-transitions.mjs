@@ -18,6 +18,8 @@ try{
  const paths=[
   ['/me/teams',`a[href='/teams/${t.id}']`,`/teams/${t.id}`,'joined-team'],
   ['/',`a[href='/activities/${a.id}']`,`/activities/${a.id}`,'home-activity'],
+  ['/me',"a[href='/me/teams']",'/me/teams','me-teams'],
+  ['/me',"a[href='/me/records']",'/me/records','me-records'],
   ['/me',"a[href='/me/notices']",'/me/notices','me-notices'],
   ['/start',"a[href='/start/team']",'/start/team','start-team'],
   ['/start',"a[href='/start/activity']",'/start/activity','start-activity'],

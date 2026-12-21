@@ -6,7 +6,7 @@ import { defaultRecordTab } from "../data/record-tabs";
 import { RecordCard } from "../components/cards";
 import { Empty } from "../components/ui";
 import { PageTransition } from "../components/transitions";
-export function RecordsContent({ embedded = false }: { embedded?: boolean }) {
+export default function Records() {
   useEffect(() => {
     void apiRepository.refreshInBackground();
   }, []);
@@ -21,8 +21,9 @@ export function RecordsContent({ embedded = false }: { embedded?: boolean }) {
   }
   const list = allRecords.filter(a => selected === "hosted" ? a.hostId === db.identity : a.hostId !== db.identity && !!a.registrations[db.identity]);
   return (
-      <div className={embedded ? "records-page" : "content-pad records-page"}>
-        {!embedded && <h1 className="sr-only">活动记录</h1>}
+    <PageTransition>
+      <div className="content-pad records-page">
+        <h1 className="sr-only">活动记录</h1>
         <div className="calendar-tabs records-tabs" role="tablist" aria-label="活动记录分类">
           {tabs.map((tab, index) => <button key={tab.key} type="button" role="tab" id={`records-${tab.key}`}
             aria-selected={selected === tab.key} aria-controls="records-panel" tabIndex={selected === tab.key ? 0 : -1}
@@ -43,9 +44,6 @@ export function RecordsContent({ embedded = false }: { embedded?: boolean }) {
         )}
         </div>
       </div>
+    </PageTransition>
   );
-}
-
-export default function Records() {
-  return <PageTransition><RecordsContent /></PageTransition>;
 }

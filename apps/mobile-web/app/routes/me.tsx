@@ -1,19 +1,21 @@
 import { UnreadBadge } from "../components/unread-badge";
 import { UpcomingMeetings } from "../components/upcoming-meetings";
+import { Icon } from "../components/icons";
 import { useApp, apiRepository } from "../data/store";
 import { useState } from "react";
 import { LoginForm, Modal, Notice } from "../components/ui";
 import { residentName } from "../data/store";
+import { records } from "../data/domain";
 import { AppLink, PageTransition } from "../components/transitions";
 import { Avatar } from "../components/avatar";
-import { BellOutlined } from "@ant-design/icons";
-import { MyTeamsContent } from "./my-teams";
-import { RecordsContent } from "./records";
+import { CalendarOutlined, TeamOutlined, BellOutlined } from "@ant-design/icons";
 export default function Me() {
-  const db = useApp();
+  const db = useApp(),
+    teams = db.teams.filter((t) => t.members[db.identity]);
   const [login, setLogin] = useState(false),
     [loggingOut, setLoggingOut] = useState(false),
     [error, setError] = useState("");
+  const activityCount = records(db).length;
   return (
     <PageTransition>
       <div className="content-pad me-hub">
@@ -38,19 +40,25 @@ export default function Me() {
             登录/注册
           </button>
         )}
-        {db.identity && (
-          <>
-            <UpcomingMeetings />
-            <section className="me-section" aria-labelledby="me-teams-title">
-              <h2 id="me-teams-title">我的小队</h2>
-              <MyTeamsContent embedded />
-            </section>
-            <section className="me-section" aria-labelledby="me-records-title">
-              <h2 id="me-records-title">活动记录</h2>
-              <RecordsContent embedded />
-            </section>
-          </>
-        )}
+        <AppLink className="nav-card hub-card" to="/me/teams">
+          <span className="hub-icon" aria-hidden="true"><TeamOutlined /></span>
+          <span className="hub-copy">
+            <b>我的小队</b><span>{db.identity ? `已加入 ${teams.length} 个小队` : "固定伙伴，按计划相聚"}</span>
+          </span>
+          <span className="chevron" aria-hidden="true">
+            <Icon name="next" />
+          </span>
+        </AppLink>
+        <AppLink className="nav-card hub-card" to="/me/records">
+          <span className="hub-icon" aria-hidden="true"><CalendarOutlined /></span>
+          <span className="hub-copy">
+            <b>活动记录</b><span>{db.identity ? `已报名或发起 ${activityCount} 场活动` : "报名和发起的活动"}</span>
+          </span>
+          <span className="chevron" aria-hidden="true">
+            <Icon name="next" />
+          </span>
+        </AppLink>
+        <UpcomingMeetings />
         <Notice error>{error}</Notice>
         {db.identity && (
           <button

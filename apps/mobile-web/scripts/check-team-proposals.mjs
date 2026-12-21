@@ -73,8 +73,7 @@ try {
   for (const [choice, label] of [["yes", "赞成"], ["no", "反对"], ["unsure", "弃权"]]) {
     proposal.votes = {};
     proposal.counts = { yes: 3, no: 0, unsure: 0 };
-    await go(choice === "yes" ? "/me" : "/me/teams");
-    if (choice === "yes") check("pending proposal can be handled on My page", await page.getByRole("heading", { name: "我的小队", exact: true }).isVisible());
+    await go("/me/teams");
     const card = page.locator(".proposal").first();
     check(`${choice}: three initial options`, await card.locator(".votes button:visible").count() === 3);
     if (choice === "yes") {

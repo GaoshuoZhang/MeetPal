@@ -8,6 +8,7 @@ const page=await context.newPage(),base='http://127.0.0.1:4311';
 await mockLocationServices(context,{ipCity:'海口市'});
 const original=await (await context.request.post(base+'/api/v1/snapshot',{data:{city:'海口市'},headers:{'X-Meetpal-Request':'1'}})).json();
 let snapshot=structuredClone(original);
+snapshot.settings={...snapshot.settings,aiInvitation:{...snapshot.settings?.aiInvitation,enabled:true}};
 await page.route('**/api/v1/snapshot',r=>r.fulfill({json:snapshot}));
 await page.route('**/api/v1/auth/logout',r=>r.fulfill({status:503,json:{message:'退出未完成，请重试。'}}));
 const errors=[];page.on('pageerror',e=>errors.push(e.message));
@@ -15,6 +16,16 @@ const go=async route=>{await page.goto(base+route);await page.locator('h1').wait
 await fs.mkdir('artifacts/entry-pages',{recursive:true});
 try{
  await go('/start');await page.screenshot({path:'artifacts/entry-pages/start.png'});
+ const voice=page.getByRole('link',{name:'用语音发起活动',exact:true});
+ assert(await voice.isVisible());assert.equal(await voice.getAttribute('href'),'/start/voice');
+ assert.equal(await page.getByText('和老友帮一起填写邀约').count(),0);
+ assert.equal(await page.locator('.voice-start-panel').count(),0);
+ snapshot.settings.aiInvitation.enabled=false;await go('/start');
+ assert.equal(await page.getByRole('link',{name:'用语音发起活动',exact:true}).count(),0);
+ snapshot.settings.aiInvitation.enabled=true;await go('/start');
+ await page.getByRole('link',{name:'用语音发起活动',exact:true}).focus();
+ await page.keyboard.press('Enter');await page.waitForURL('**/start/voice');
+ await go('/start');
  const cards=await page.locator('.start-invitation').all();assert.equal(cards.length,2);
  const pairs=await Promise.all(cards.map(card=>card.evaluate(el=>({bg:getComputedStyle(el).backgroundColor,title:getComputedStyle(el.querySelector('h2')).color,body:getComputedStyle(el.querySelector('.start-description')).color}))));
  const lum=c=>{const v=c.match(/\d+/g).slice(0,3).map(n=>{const x=+n/255;return x<=.04045?x/12.92:((x+.055)/1.055)**2.4;});return v[0]*.2126+v[1]*.7152+v[2]*.0722;};
@@ -27,18 +38,15 @@ try{
  await go('/me');await page.getByRole('button',{name:'登录/注册',exact:true}).click();
  await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');
  assert(await page.getByRole('button',{name:'登录/注册',exact:true}).evaluate(el=>el===document.activeElement));
- snapshot={...original,identity:'entry-review',names:{...original.names,'entry-review':'林阿姨'},profile:{id:'entry-review',name:'林阿姨',avatar:'sun',phone:'13800138000',isDemo:true}};
- await go('/me');assert(await page.getByRole('heading',{name:'我的小队',exact:true}).isVisible());
- assert(await page.getByRole('heading',{name:'活动记录',exact:true}).isVisible());
- assert(await page.getByText('还没有加入小队').isVisible());
- assert(await page.getByText(/还没有(参加|发起)活动/).isVisible());
- assert.equal(await page.locator('a[href="/me/teams"], a[href="/me/records"]').count(),0);
+ snapshot={...original,settings:{...original.settings,aiInvitation:{...original.settings?.aiInvitation,enabled:true}},identity:'entry-review',names:{...original.names,'entry-review':'林阿姨'},profile:{id:'entry-review',name:'林阿姨',avatar:'sun',phone:'13800138000',isDemo:true}};
+ await go('/me');assert.match(await page.locator('.me-hub').innerText(),/已加入 0 个小队/);
+ assert.match(await page.locator('.me-hub').innerText(),/已报名或发起 0 场活动/);
  await page.screenshot({path:'artifacts/entry-pages/me.png'});
  assert.doesNotMatch(await page.locator('.me-hub').innerText(),/下次见面，在这里找回|编辑个人资料|消息与反馈|安排变化和反馈进展/);
  for(const target of ['.person-profile .profile-avatar','.person-profile h1']){
   await go('/me');await page.locator(target).click();await page.waitForURL('**/me/profile');
  }
- for(const [name,path] of [['通知','/me/notices'],['编辑个人资料','/me/profile']]){
+ for(const [name,path] of [['我的小队','/me/teams'],['活动记录','/me/records'],['通知','/me/notices'],['编辑个人资料','/me/profile']]){
   await go('/me');await page.getByRole('link',{name:new RegExp(name)}).click();await page.waitForURL('**'+path);
  }
  await go('/me');await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.getByText('退出未完成，请重试。').waitFor();
@@ -47,6 +55,12 @@ try{
   await page.setViewportSize({width,height:852});await go(route);
   await page.evaluate(on=>document.documentElement.classList.toggle('large-text',on),large);
   assert(await page.locator('main').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(route==='/start' && large){
+   const button=page.getByRole('link',{name:'用语音发起活动',exact:true});
+   assert(await button.evaluate(el=>parseFloat(getComputedStyle(el).fontSize)>=22));
+   assert(await button.evaluate(el=>el.scrollHeight<=el.clientHeight+1));
+   assert((await button.boundingBox()).height<=72, '大字模式下语音入口保持紧凑');
+  }
   if(route==='/me'){
    const profile=await page.locator('.person-profile').boundingBox(),bell=await page.locator('.person-notices').boundingBox();
    assert(bell.width>=44 && bell.height>=44 && profile.x+profile.width<=bell.x);
@@ -57,5 +71,5 @@ try{
    await link.scrollIntoViewIfNeeded();assert(await link.isVisible());const b=await link.boundingBox();assert(b.height>=24);
   }
  }
- assert.deepEqual(errors,[]);console.log('PASS entry links, inline teams and records, guest login, logout failure, narrow/large layouts; logout mocked');
+ assert.deepEqual(errors,[]);console.log('PASS entry links, keyboard, guest login, zero counts, logout failure, narrow/large layouts; logout mocked');
 }finally{await browser.close();}

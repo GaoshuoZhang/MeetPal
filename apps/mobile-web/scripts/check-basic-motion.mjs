@@ -17,7 +17,7 @@ try {
  for(const large of [false,true]){
  await p.goto(base);await p.evaluate(()=>{localStorage.clear();sessionStorage.clear();});await p.reload();await p.locator('.date-invitation').first().waitFor();await p.evaluate(v=>document.documentElement.classList.toggle('large-text',v),large);
  await p.getByRole('navigation').getByRole('link',{name:'我的',exact:true}).click();await p.waitForURL('**/me');await check();
- await p.getByRole('heading',{name:'我的小队',exact:true}).waitFor();await p.getByRole('heading',{name:'活动记录',exact:true}).waitFor();
+ await p.locator('a[href="/me/teams"]').click();await p.waitForURL('**/me/teams');await check();
  await p.getByRole('navigation').getByRole('link',{name:'发起',exact:true}).click();await p.waitForURL('**/start');await check();
  for(const kind of ['activity','team']){
  await p.locator(`a[href="/start/${kind}"]`).click();await p.waitForURL(`**/start/${kind}`);await check();
