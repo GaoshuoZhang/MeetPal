@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { invitationDraft, invitationSummary, nextQuestion } from "./ai-invitation";
+import { classifyMessageReply, invitationDraft, invitationSummary, nextQuestion } from "./ai-invitation";
 import type { VoiceInvitation, Venue } from "@meetpal/domain";
 
 const place = { id: "p", name: "社区活动室", address: "海口", city: "海口市", adcode: "460100", latitude: 20, longitude: 110, coordinateSystem: "gcj02" } as Venue;
@@ -22,4 +22,11 @@ test("明确提供的信息优先，重要要素和出游安排仍需追问", ()
   assert.equal(nextQuestion({ ...base, place: undefined }, "2098-01-01T00:00:00Z").id, "placeQuery");
   assert.equal(nextQuestion({ ...base, intent: { ...base.intent, trip: true } }, "2098-01-01T00:00:00Z").id, "destinationQuery");
   assert.equal(nextQuestion({ ...base, intent: { ...base.intent, kind: "team" } }, "2098-01-01T00:00:00Z").id, "cycle");
+});
+
+
+test("留言语音保留普通内容，并识别明确跳过或修改指令", () => {
+  for (const value of ["大家不要迟到", "取消顾虑，放心来", "重新认识新朋友", "明天记得带水"]) assert.equal(classifyMessageReply(value), "message", value);
+  for (const value of ["不用了", "没有什么想说的", "跳过", "不录了"]) assert.equal(classifyMessageReply(value), "skip", value);
+  for (const value of ["确认发布", "再说一遍", "改到明天", "把时间改成九点", "帮我取消活动"]) assert.equal(classifyMessageReply(value), "command", value);
 });

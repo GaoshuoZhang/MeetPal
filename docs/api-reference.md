@@ -390,5 +390,5 @@ async function correctTitle(teamId: string, version: number) {
 
 - `POST /voices`：字段为 `audio`（纯 Base64）、`mime`（audio/webm、audio/mp4 或 audio/ogg）、`seconds`（大于 0，不超过 60）；返回 `{voice}`，字节上限 2 MiB，每居民每分钟 30 次
 - `GET /voices/:id`：返回录音字节；支持 `bytes=start-end` 范围请求，成功为 206，越界为 416；缓存一天
-- 活动及草稿增加可选 `recognitionAudio`、`costAudio`、`accessibility`；目的地输入的 `trip.recognitionAudio` 对应活动的 `destinationRecognitionAudio`。发布时校验录音属于当前用户。
+- 活动及草稿增加可选 `recognitionAudio`、`costAudio`、`messageAudio`、`accessibility`；目的地输入的 `trip.recognitionAudio` 对应活动的 `destinationRecognitionAudio`。`messageAudio` 是发起人给大家的公开留言。发布时校验录音属于当前用户。
 - 录音采用按住开始、松手完成，前端到 60 秒自动停止；麦克风要求浏览器支持且处于安全上下文（HTTPS 或 localhost）。

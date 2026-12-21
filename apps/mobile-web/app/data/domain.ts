@@ -134,6 +134,7 @@ export function publish(_db: Database, draft: Draft, voiceDraftVersion?: string 
     date: draft.date,
     recognition: draft.recognition,
     recognitionAudio: draft.recognitionAudio,
+    messageAudio: draft.messageAudio,
     contactByPhone: draft.contactByPhone,
     capacity: Number(draft.capacity),
     durationHours: draft.duration.trim() ? Number(draft.duration) : undefined,

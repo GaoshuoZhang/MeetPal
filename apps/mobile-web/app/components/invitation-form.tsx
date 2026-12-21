@@ -1,4 +1,5 @@
 import { VoicePreview } from "./voice-preview";
+import { VoiceRecorder } from "./voice-recorder";
 import { ExplanationChoice } from "./explanation-choice";
 import { CoverPicker } from "./cover-picker";
 import { FormFooter } from "./form-footer";
@@ -701,6 +702,12 @@ export default function InvitationForm({
             ) : null}
             {current === "preview" ? (
               <>
+                {kind === "activity" && <section className="invitation-message">
+                  <h2>您想对大家说点什么？</h2>
+                  <p className="muted">可以录一段语音，随活动一起发布；也可以直接发布。</p>
+                  <VoiceRecorder value={draft.messageAudio} onChange={url => update({ messageAudio: url })} onBusyChange={setUploadingCover} />
+                  {draft.messageAudio && <button type="button" className="voice-invite-link" disabled={uploadingCover} onClick={() => update({ messageAudio: undefined })}>删除这段留言</button>}
+                </section>}
                 {kind === "activity" && (                    <label className="choice">
                       <input
                         type="checkbox"

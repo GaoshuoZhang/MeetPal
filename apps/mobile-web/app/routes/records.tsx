@@ -17,9 +17,17 @@ export default function Records() {
     ? requested : defaultRecordTab(allRecords, db.identity, db.now);
   const tabs = [{ key: "joined", label: "我参加的" }, { key: "hosted", label: "我发起的" }] as const;
   function selectTab(key: string) {
-    setParams(previous => { const next = new URLSearchParams(previous); next.set("tab", key); return next; }, { replace: true, preventScrollReset: true });
+    setParams(previous => { const next = new URLSearchParams(previous); next.set("tab", key); next.delete("page"); return next; }, { replace: true, preventScrollReset: true });
   }
   const list = allRecords.filter(a => selected === "hosted" ? a.hostId === db.identity : a.hostId !== db.identity && !!a.registrations[db.identity]);
+  const pageSize = 8;
+  const pageCount = Math.max(1, Math.ceil(list.length / pageSize));
+  const requestedPage = Number(params.get("page"));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 ? Math.min(requestedPage, pageCount) : 1;
+  function selectPage(value: number) {
+    setParams(previous => { const next = new URLSearchParams(previous); next.set("tab", selected); next.set("page", String(value)); return next; }, { replace: true, preventScrollReset: true });
+    document.querySelector(".screen-content")?.scrollTo({ top: 0, behavior: "auto" });
+  }
   return (
     <PageTransition>
       <div className="content-pad records-page">
@@ -38,11 +46,16 @@ export default function Records() {
         {!db.identity ? (
           <Empty level={2} login title="登录后查看活动记录" />
         ) : list.length ? (
-          list.map((a) => <RecordCard key={a.id} activity={a} />)
+          list.slice((page - 1) * pageSize, page * pageSize).map((a) => <RecordCard key={a.id} activity={a} />)
         ) : (
           <Empty level={2} title={selected === "hosted" ? "还没有发起活动" : "还没有参加活动"} />
         )}
         </div>
+        {db.identity && pageCount > 1 && <nav className="records-pagination" aria-label="活动记录分页">
+          <button type="button" className="btn secondary" disabled={page === 1} onClick={() => selectPage(page - 1)}>上一页</button>
+          <span aria-live="polite">{page} / {pageCount}</span>
+          <button type="button" className="btn secondary" disabled={page === pageCount} onClick={() => selectPage(page + 1)}>下一页</button>
+        </nav>}
       </div>
     </PageTransition>
   );

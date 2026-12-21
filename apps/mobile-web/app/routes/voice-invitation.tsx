@@ -3,10 +3,13 @@ import { AudioOutlined, CheckCircleOutlined, EditOutlined, SoundOutlined } from 
 import { createPortal } from "react-dom";
 import type { InvitationTurnResult, Venue } from "@meetpal/domain";
 import { FormFooter } from "../components/form-footer";
+import { VoiceRecorder } from "../components/voice-recorder";
+import { setAudioSession } from "../data/audio-session";
+import { uploadVoice } from "../data/voice-upload";
 import { AppLink, PageTransition } from "../components/transitions";
 import { LoginForm, Modal, Notice } from "../components/ui";
 import {
-  choosePlace, invitationDraft, invitationSummary, isPublishConfirmation,
+  choosePlace, classifyMessageReply, invitationDraft, invitationSummary, isPublishConfirmation,
   isRepeatRequest, mergeIntent, newVoiceInvitation, nextQuestion, spokenPlace, type VoiceInvitation,
 } from "../data/ai-invitation";
 import { request } from "../data/api";
@@ -19,7 +22,7 @@ const disabledAvailability = { enabled: false, transcription: false, speech: fal
 type Publication = { id: string; kind: "activity" | "team" };
 type ChatMessage = { role: "assistant" | "resident"; text: string; audio?: string; blob?: Blob; transcribing?: boolean; failed?: boolean };
 
-function VoiceMessagePlayer({ src, text, muted, onPlay, index }: { src: string; text: string; muted: boolean; onPlay: () => void; index: number }) {
+function VoiceMessagePlayer({ src, text, muted, onPlay, index, disabled }: { src: string; text: string; muted: boolean; onPlay: () => void; index: number; disabled?: boolean }) {
   const audio = useRef<HTMLAudioElement>(null);
   const attempted = useRef(false);
   const [playing, setPlaying] = useState(false);
@@ -31,12 +34,12 @@ function VoiceMessagePlayer({ src, text, muted, onPlay, index }: { src: string; 
         onPlay(); setPlaying(true);
       }} onPause={() => setPlaying(false)}
       onEnded={() => setPlaying(false)} onError={() => { if (attempted.current) setFailed(true); }} />
-    <button type="button" className={`voice-chat-bubble voice-message${muted ? " pending" : ""}`} onClick={() => {
+    <button type="button" className={`voice-chat-bubble voice-message${muted ? " pending" : ""}`} disabled={disabled} onClick={() => {
       const player = audio.current;
       if (!player) return;
       attempted.current = true; setFailed(false);
       if (!player.paused) player.pause();
-      else void player.play().catch(() => setFailed(true));
+      else { setAudioSession("playback"); void player.play().catch(() => setFailed(true)); }
     }} aria-label={`${playing ? "暂停" : "播放"}我的第${index + 1}条语音：${text.slice(0, 30)}`}>
       <span className="voice-message-text">{text}</span><SoundOutlined className="voice-message-icon" aria-hidden />
     </button>
@@ -56,6 +59,9 @@ export default function VoiceInvitationPage() {
   const busyRef = useRef(false);
   const generation = useRef(0);
   const [busy, setBusy] = useState(false);
+  const [messageAudio, setMessageAudio] = useState<string>();
+  const [messageBusy, setMessageBusy] = useState(false);
+  const [messageAnswered, setMessageAnswered] = useState(false);
   const [login, setLogin] = useState(false);
   const [error, setError] = useState("");
   const [typing, setTyping] = useState(false);
@@ -66,19 +72,50 @@ export default function VoiceInvitationPage() {
   const audioUrls = useRef<string[]>([]);
   const audioByBlob = useRef(new WeakMap<Blob, string>());
   const pointer = useRef<number | null>(null);
-  const voice = useVoiceConversation(availability, (answer, audio) => {
+  const voice = useVoiceConversation(availability, (answer, audio, seconds) => {
     const url = audioByBlob.current.get(audio);
     if (url) setMessages(previous => previous.map(message => message.audio === url ? { ...message, text: answer, transcribing: false, failed: false } : message));
+    const current = sessionRef.current;
+    if (current && current.intent.kind === "activity" && currentQuestion(current).id === "review" && !messageAudio && !messageAnswered) {
+      const kind = classifyMessageReply(answer);
+      if (kind === "message") { saveSpokenMessage(audio, seconds); return; }
+      if (kind === "skip") {
+        voice.stop(); setMessageAnswered(true); setError("");
+        const reply = "好的，不录留言。请核对后确认发布。";
+        setMessages(previous => [...previous, { role: "assistant", text: reply }]);
+        void voice.speak(reply, true);
+        return;
+      }
+    }
     void submitReply(answer, true, url, !!url);
   }, setError, audio => {
     const url = URL.createObjectURL(audio);
     audioUrls.current.push(url);
     audioByBlob.current.set(audio, url);
     setMessages(previous => [...previous, { role: "resident", text: "正在识别…", audio: url, blob: audio, transcribing: true }]);
-  }, audio => {
+  }, (audio, seconds) => {
     const url = audioByBlob.current.get(audio);
+    const current = sessionRef.current;
+    if (current && current.intent.kind === "activity" && currentQuestion(current).id === "review" && !messageAudio && !messageAnswered) {
+      if (url) setMessages(previous => previous.map(message => message.audio === url ? { ...message, text: "语音留言", transcribing: false, failed: false } : message));
+      saveSpokenMessage(audio, seconds);
+      return;
+    }
     if (url) setMessages(previous => previous.map(message => message.audio === url ? { ...message, text: "识别失败", transcribing: false, failed: true } : message));
   });
+
+  function saveSpokenMessage(audio: Blob, seconds: number) {
+    voice.stop(); setMessageBusy(true); setError("");
+    const ticket = generation.current;
+    void uploadVoice(audio, seconds).then(saved => {
+      if (ticket !== generation.current) return;
+      setMessageAudio(saved); setMessageAnswered(true);
+      const reply = "留言录好了，会和活动一起发布。请核对后确认发布。";
+      setMessages(previous => [...previous, { role: "assistant", text: reply }]);
+      if (!document.hidden) void voice.speak(reply, true);
+    }).catch(() => { if (ticket === generation.current) setError("留言没有保存成功，请再说一次或使用下方录音按钮。"); })
+      .finally(() => { if (ticket === generation.current) setMessageBusy(false); });
+  }
 
   function commit(value: VoiceInvitation) {
     sessionRef.current = value;
@@ -95,6 +132,7 @@ export default function VoiceInvitationPage() {
         setBusy(false);
         sessionRef.current = undefined;
         setMessages([]);
+        setMessageAudio(undefined); setMessageBusy(false); setMessageAnswered(false);
         setSession(undefined);
       }
       return;
@@ -105,6 +143,7 @@ export default function VoiceInvitationPage() {
       busyRef.current = false;
       setBusy(false);
       setResult(undefined);
+      setMessageAudio(undefined); setMessageBusy(false); setMessageAnswered(false);
       sessionRef.current = undefined;
     }
     identity.current = db.identity;
@@ -112,6 +151,7 @@ export default function VoiceInvitationPage() {
   }, [db.identity]);
   useEffect(() => () => { generation.current++; audioUrls.current.forEach(URL.revokeObjectURL); }, []);
   useEffect(() => {
+    voice.clearSpeechCache();
     if (session) setMessages([{ role: "assistant", text: prompt(session) }]);
   }, [session?.id]);
   useEffect(() => {
@@ -128,7 +168,7 @@ export default function VoiceInvitationPage() {
     const options = value.options?.point === q.point ? value.options?.values : undefined;
     if (q.id === "review") {
       const summary = invitationSummary(value).map(([label, value]) => `${label}，${value}`).join("。");
-      return `${summary}。${q.text}`;
+      return `${summary}。${q.text}${value.intent.kind === "activity" ? messageAudio ? "留言已录好。" : messageAnswered ? "您选择了不录留言。" : "您想对大家说点什么？按住说话录下留言，也可以直接发布。" : ""}`;
     }
     return options?.length ? `${q.text}${options.map((item, index) => `第${index + 1}个，${item.name}`).join("。")}` : q.text;
   }
@@ -166,7 +206,7 @@ export default function VoiceInvitationPage() {
   }
   async function submitReply(answer: string, fromVoice = false, audio?: string, alreadyShown = false) {
     const value = sessionRef.current;
-    if (!value || busyRef.current || result || !answer.trim()) { if (fromVoice) voice.stop(); return; }
+    if (!value || busyRef.current || messageBusy || result || !answer.trim()) { if (fromVoice) voice.stop(); return; }
     const reply = answer.trim();
     if (fromVoice) voice.stop();
     if (!alreadyShown) setMessages(previous => [...previous, { role: "resident", text: reply, audio }]);
@@ -233,10 +273,10 @@ export default function VoiceInvitationPage() {
   }
   async function confirmPublish() {
     const value = sessionRef.current;
-    if (!value || busyRef.current || result || voice.phase === "processing" || voice.phase === "recording" || voice.phase === "starting") return;
+    if (!value || busyRef.current || messageBusy || result || voice.phase === "processing" || voice.phase === "recording" || voice.phase === "starting") return;
     voice.stop();
     if (value.pendingReply) { setError("刚才的话还未处理，请先重试，或明确放弃这句话。"); return; }
-    const draft = invitationDraft(value);
+    const draft = { ...invitationDraft(value), messageAudio: value.intent.kind === "activity" ? messageAudio : undefined };
     if (currentQuestion(value).id !== "review" || Object.keys(validateDraft(draft, serverNow())).length) {
       setError("还有内容需要确认，请核对或告诉我您要修改的地方。");
       return;
@@ -297,7 +337,7 @@ export default function VoiceInvitationPage() {
   const voiceLabel = voice.phase === "starting" ? "正在打开麦克风…" : voice.phase === "recording" ? "松开发送" :
     voice.phase === "processing" || busy ? "正在识别和理解…" : "按住说话";
   function startHolding() {
-    if (busy || voice.phase === "processing") return;
+    if (busy || messageBusy || voice.phase === "processing") return;
     document.querySelectorAll<HTMLAudioElement>(".voice-chat-audio").forEach(audio => audio.pause());
     voice.stop(); voice.primePlayback();
     setTyping(false); setError("");
@@ -310,16 +350,16 @@ export default function VoiceInvitationPage() {
           <span className="voice-chat-avatar" aria-hidden>{message.role === "assistant" ? "帮" : "我"}</span>
           <div className="voice-chat-content">
             <span className="voice-chat-name">{message.role === "assistant" ? "老友帮" : "我"}</span>
-            {message.role === "assistant" ? <button type="button" className="voice-chat-bubble voice-message" disabled={voice.phase === "processing"} onClick={() => {
+            {message.role === "assistant" ? <button type="button" className="voice-chat-bubble voice-message" disabled={messageBusy || voice.phase === "processing"} onClick={() => {
               document.querySelectorAll<HTMLAudioElement>(".voice-chat-audio").forEach(audio => audio.pause());
               void voice.speak(message.text);
             }} aria-label={`播放老友帮第${messages.slice(0, index).filter(item => item.role === "assistant").length + 1}条语音：${message.text.slice(0, 30)}`}>
               <span className="voice-message-text">{message.text}</span><SoundOutlined className="voice-message-icon" aria-hidden />
-            </button> : message.audio ? <VoiceMessagePlayer src={message.audio} text={message.text} muted={!!(message.transcribing || message.failed)} index={messages.slice(0, index).filter(item => item.role === "resident" && item.audio).length} onPlay={() => { if (voice.phase === "speaking") voice.stop(); }} /> :
+            </button> : message.audio ? <VoiceMessagePlayer disabled={messageBusy} src={message.audio} text={message.text} muted={!!(message.transcribing || message.failed)} index={messages.slice(0, index).filter(item => item.role === "resident" && item.audio).length} onPlay={() => { if (voice.phase === "speaking") voice.stop(); }} /> :
               <p className="voice-chat-transcript">{message.text}</p>}
             {message.role === "assistant" && index === messages.length - 1 &&
               <h2 className="voice-chat-current-question" aria-live="polite">{review ? "信息都齐了，准备发布。" : question.text}</h2>}
-            {message.failed && message.blob && availability.transcription && <button type="button" className="voice-retry" disabled={busy || voice.phase === "processing"} onClick={() => {
+            {message.failed && message.blob && availability.transcription && <button type="button" className="voice-retry" disabled={busy || messageBusy || voice.phase === "processing"} onClick={() => {
               const audio = message.blob!;
               voice.stop(); voice.primePlayback();
               setMessages(previous => previous.map(item => item.blob === audio ? { ...item, text: "正在识别…", failed: false, transcribing: true } : item));
@@ -331,9 +371,15 @@ export default function VoiceInvitationPage() {
       </div>
       {searching && <p role="status">正在查找地点…</p>}
       {options?.map((venue, index) => <button type="button" className="voice-invite-option" key={venue.id}
-        disabled={busy || voice.phase === "processing"} onClick={() => void selectVenue(venue)}>
+        disabled={busy || messageBusy || voice.phase === "processing"} onClick={() => void selectVenue(venue)}>
         <b>{index + 1}. {venue.name}</b><span>{venue.address}</span>
       </button>)}
+      {review && session.intent.kind === "activity" && <section className="invitation-message">
+        <h2>您想对大家说点什么？</h2>
+        <p className="muted">可以录一段语音，随活动一起发布；也可以直接发布。</p>
+        <VoiceRecorder value={messageAudio} onChange={url => { setMessageAudio(url); setMessageAnswered(true); }} onBusyChange={setMessageBusy} onStart={() => { document.querySelectorAll<HTMLAudioElement>(".voice-chat-audio").forEach(audio => audio.pause()); voice.stop(); }} disabled={busy || voice.phase === "processing" || voice.phase === "recording" || voice.phase === "starting"} />
+        {messageAudio && <button type="button" className="voice-invite-link" disabled={messageBusy} onClick={() => { setMessageAudio(undefined); setMessageAnswered(false); }}>删除这段留言</button>}
+      </section>}
       {review && rows.length > 0 && <details className="voice-invite-summary" open>
         <summary>核对邀约信息</summary>
         <h2>{session.intent.title}</h2>
@@ -350,7 +396,7 @@ export default function VoiceInvitationPage() {
     <FormFooter stacked>
       <div className="voice-invite-actions">
         <div className="voice-composer">
-        <button type="button" className="voice-composer-toggle" disabled={busy || voice.phase === "processing"}
+        <button type="button" className="voice-composer-toggle" disabled={busy || messageBusy || voice.phase === "processing"}
           aria-label={typing ? "切换语音输入" : "用文字回答"} onClick={() => { if (voice.phase === "speaking") voice.stop(); setTyping(!typing); }}>
           {typing ? <AudioOutlined aria-hidden /> : <EditOutlined aria-hidden />}
           <span className="voice-composer-label" aria-hidden>{typing ? "语音" : "文字"}</span>
@@ -359,9 +405,9 @@ export default function VoiceInvitationPage() {
           <label className="voice-chat-current-question" htmlFor="voice-answer">您想说的话</label>
           <input id="voice-answer" value={text} onChange={event => setText(event.target.value)} maxLength={1200}
             placeholder="输入想说的话" autoFocus />
-          <button type="submit" aria-label="发送这句话" disabled={busy || voice.phase === "processing" || !text.trim()}>发送</button>
+          <button type="submit" aria-label="发送这句话" disabled={busy || messageBusy || voice.phase === "processing" || !text.trim()}>发送</button>
         </form> :
-        <button type="button" className="voice-invite-mic" disabled={busy || voice.phase === "processing"}
+        <button type="button" className="voice-invite-mic" disabled={busy || messageBusy || voice.phase === "processing"}
           aria-label="按住说话，松开发送"
           onContextMenu={event => event.preventDefault()}
           onPointerDown={event => {
@@ -382,7 +428,7 @@ export default function VoiceInvitationPage() {
         </button>}
         </div>
         <div className="voice-invite-secondary">
-          {review ? <button type="button" className="btn" disabled={busy || voice.phase === "processing" || voice.phase === "recording" || voice.phase === "starting"} onClick={() => void confirmPublish()}>
+          {review ? <button type="button" className="btn" disabled={busy || messageBusy || voice.phase === "processing" || voice.phase === "recording" || voice.phase === "starting"} onClick={() => void confirmPublish()}>
             {busy ? "正在发布…" : "确认发布"}
           </button> : null}
         </div>

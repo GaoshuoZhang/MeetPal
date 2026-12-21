@@ -163,3 +163,12 @@ export function isPublishConfirmation(text: string) {
   return /^(?:好[的]?[，,。\s]*)?(?:我)?(?:确认发布|确认创建|同意发布|发布吧|发出去吧?|就这么发|就这样发|可以发布了?|创建吧|发吧)[。！!\s]*$/.test(text.trim());
 }
 export const isRepeatRequest = (text: string) => /^(?:请)?(?:再说一遍|再念一遍|重复一遍)[。！]?$/u.test(text.trim());
+
+// At the final message prompt, recognize only clear commands as edits.
+export function classifyMessageReply(text: string): "skip" | "command" | "message" {
+  const value = text.trim().replace(/[，。！？!,.\s]+$/u, "");
+  if (/^(?:我)?(?:没有(?:了|什么(?:想说的)?)?|没什么(?:想说的)?|不用(?:了|录了?|留言)?|不要(?:了|录音|留言)?|不(?:需要|录了?|说了?)|跳过|算了)(?:吧|啦)?$/u.test(value)) return "skip";
+  if (isPublishConfirmation(text) || isRepeatRequest(text) ||
+      /^(?:(?:请|麻烦|帮我|我要|我想|给我)\s*)?(?:(?:把|将).{1,24})?(?:修改|更改|改成|改为|改到|换成|调整|取消(?:活动|邀约|安排|发布|报名)|重新(?:填写|开始|安排))/u.test(value)) return "command";
+  return "message";
+}

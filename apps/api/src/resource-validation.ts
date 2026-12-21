@@ -24,6 +24,7 @@ export const createActivity: z.ZodType<CreateActivityInput> = z
     placeLocation: venue.optional(),
     recognition: z.string().max(120),
     recognitionAudio: voice.optional(),
+    messageAudio: voice.optional(),
     contactByPhone: z.boolean().optional(),
     capacity: z.number().int().min(0).max(99),
     durationHours: z.number().positive().max(999).optional(),

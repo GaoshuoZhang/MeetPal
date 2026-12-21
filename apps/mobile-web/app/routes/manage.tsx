@@ -1,3 +1,4 @@
+import { VoicePlayer } from "../components/voice-player";
 import { PlanChanges } from "../components/plan-changes";
 import { useState } from "react";
 import { useParams } from "react-router";
@@ -31,6 +32,7 @@ function Management({ activity: a }: { activity: Activity }) {
         <div className="detail-body">
           <p className="detail-tag">我发起的 · {statusLabel(a, db.now)}</p>
           <h1 className="detail-title">{a.title}</h1>
+          {a.messageAudio && <VoicePlayer title="您给大家的留言" src={a.messageAudio} />}
           <MeetingInfo activity={a} />
           {!modal && action.feedback}
           <h2 className="section-heading">报名与到场 · {entries.length}人</h2>

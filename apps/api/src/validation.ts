@@ -59,6 +59,7 @@ export const draftInput = plan.extend({
   date: z.string().max(10),
   recognition: z.string().max(120),
   recognitionAudio: voice.optional(),
+  messageAudio: voice.optional(),
   contactByPhone: z.boolean().optional(),
   capacity: z.string().max(2),
   duration: z.string().max(8),

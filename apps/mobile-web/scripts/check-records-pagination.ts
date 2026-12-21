@@ -1,0 +1,48 @@
+import { chromium } from "playwright";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createSeed } from "../tests/fixture";
+
+const browser = await chromium.launch({ channel: "chrome", headless: true });
+const context = await browser.newContext({ viewport: { width: 320, height: 740 }, reducedMotion: "reduce" });
+const page = await context.newPage();
+const base = "http://127.0.0.1:4311";
+const seed = createSeed();
+const actual = await (await context.request.post(base + "/api/v1/snapshot", { data: { city: "海口市" }, headers: { "X-Meetpal-Request": "1" } })).json();
+const identity = "pagination-test";
+const template = seed.activities[0];
+const items = Array.from({ length: 19 }, (_, index) => ({ ...template, id: randomUUID(), title: `测试活动${String(index + 1).padStart(2, "0")}`, hostId: identity, date: `2099-01-${String(index + 1).padStart(2, "0")}`, registrations: {} }));
+const joined = { ...template, id: randomUUID(), title: "参加的活动", hostId: "another-person", date: "2099-03-01", registrations: { [identity]: { meeting: "origin", attendance: "pending" } } };
+const snapshot = { ...actual, identity, activities: [...items, joined], teams: [], proposals: [], now: new Date().toISOString() };
+await context.route("**/api/v1/snapshot", route => route.fulfill({ json: snapshot }));
+const errors: string[] = [];
+page.on("pageerror", error => errors.push(error.message));
+try {
+  await page.goto(base + "/me/records?tab=hosted");
+  await page.locator(".records-pagination").waitFor();
+  assert.equal(await page.locator(".records-page .invitation").count(), 8);
+  assert.equal(await page.getByRole("button", { name: "上一页" }).isDisabled(), true);
+  const first = await page.locator(".records-page .invitation").evaluateAll(els => els.map(el => el.getAttribute("href")));
+  await page.getByRole("button", { name: "下一页" }).click();
+  await page.getByText("2 / 3", { exact: true }).waitFor();
+  assert.match(page.url(), /page=2/);
+  assert.equal(await page.locator(".records-page .invitation").count(), 8);
+  const second = await page.locator(".records-page .invitation").evaluateAll(els => els.map(el => el.getAttribute("href")));
+  assert(!second.some(id => first.includes(id)), "不同页不能重复");
+  await page.getByRole("button", { name: "下一页" }).click();
+  await page.getByText("3 / 3", { exact: true }).waitFor();
+  assert.equal(await page.locator(".records-page .invitation").count(), 3);
+  assert.equal(await page.getByRole("button", { name: "下一页" }).isDisabled(), true);
+  await page.getByRole("tab", { name: "我参加的" }).click();
+  await page.getByText("参加的活动", { exact: true }).waitFor();
+  assert.equal(await page.locator(".records-page .invitation").count(), 1);
+  assert.equal(await page.locator(".records-pagination").count(), 0);
+  assert(!new URL(page.url()).searchParams.has("page"));
+  await page.goto(base + "/me/records?tab=hosted&page=999");
+  await page.locator(".records-pagination").waitFor();
+  assert.equal(await page.locator(".records-page .invitation").count(), 3);
+  await page.evaluate(() => document.documentElement.classList.add("large-text"));
+  assert(await page.locator("main").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+  assert.deepEqual(errors, []);
+  console.log("PASS 活动记录分页、边界、切换分类及 320px 大字布局");
+} finally { await browser.close(); }

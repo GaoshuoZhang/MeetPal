@@ -50,6 +50,7 @@ function ActivityContent({ activity: a }: { activity: Activity }) {
           </div>
           <InvitationTitle resource={`/activities/${a.id}`}><h1 className="detail-title">{a.title}</h1></InvitationTitle>
           {a.description && <p className="detail-desc detail-intro">{a.description}</p>}
+          {a.messageAudio && <VoicePlayer title="发起人想说的话" src={a.messageAudio} />}
           {a.hidden && (
             <p className="notice">这场活动已暂停公开展示。您的记录仍然保留。</p>
           )}

@@ -182,7 +182,7 @@ export class ApplicationService {
       };
       if (command.action === "publish") {
         const d = command.args[0];
-        for (const url of [d.recognitionAudio, d.destinationRecognitionAudio, d.costAudio].filter(Boolean)) {
+        for (const url of [d.recognitionAudio, d.destinationRecognitionAudio, d.costAudio, d.messageAudio].filter(Boolean)) {
           const clip = await tx.voiceClip.findUnique({ where: { id: url!.split("/").at(-1)! }, select: { ownerId: true } });
           if (!clip || clip.ownerId !== identity) throw new ForbiddenException("请重新录制您自己的语音说明");
         }

@@ -29,6 +29,7 @@ export type CreateActivityInput = {
   placeLocation?: Venue;
   recognition: string;
   recognitionAudio?: string;
+  messageAudio?: string;
   contactByPhone?: boolean;
   capacity: number;
   durationHours?: number;

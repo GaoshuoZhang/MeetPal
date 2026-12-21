@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { setAudioSession } from "../data/audio-session";
 import { CaretRightFilled, PauseOutlined } from "@ant-design/icons";
 
 export function VoicePlayer({ src, title }: { src: string; title: string }) {
@@ -18,7 +19,7 @@ function Player({ src, title }: { src: string; title: string }) {
     if (!player.paused) { player.pause(); return; }
     if (error) player.load();
     setError(false);
-    try { await player.play(); } catch (cause) {
+    try { setAudioSession("playback"); await player.play(); } catch (cause) {
       // Pausing while media is buffering aborts play() without a media failure.
       if (cause instanceof DOMException && cause.name === "AbortError") return;
       setError(true);

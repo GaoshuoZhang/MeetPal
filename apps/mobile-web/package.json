@@ -9,7 +9,9 @@
     "typecheck": "react-router typegen && tsc --noEmit",
     "test": "tsx --test app/data/domain.test.ts app/data/location.test.ts app/data/id.test.ts app/data/draft-storage.test.ts app/data/ai-invitation.test.ts",
     "test:map-wizard:live": "node scripts/check-map-wizard.mjs",
-    "test:e2e": "node scripts/verify.mjs"
+    "test:e2e": "node scripts/verify.mjs",
+    "test:message-ui": "tsx scripts/check-message-ui.ts",
+    "test:records-pagination": "tsx scripts/check-records-pagination.ts"
   },
   "dependencies": {
     "@ant-design/icons": "6.3.4",

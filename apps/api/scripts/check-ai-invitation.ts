@@ -205,10 +205,42 @@ async function main() {
     await answer("好的");
     await question("信息都齐了，准备发布。");
     assert.equal(await client.activity.count({ where: { hostId: residentId } }), 0);
+    await page.getByRole("heading", { name: "您想对大家说点什么？" }).waitFor();
+    await page.addScriptTag({ content: `
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
+      class MessageRecorder {
+        static isTypeSupported() { return true; }
+        state = 'inactive';
+        constructor(stream, options) { this.mimeType = options.mimeType; }
+        start() { this.state = 'recording'; }
+        stop() { this.state = 'inactive'; this.ondataavailable?.({ data: new Blob([new Uint8Array([0x1a,0x45,0xdf,0xa3,1,2,3])], { type: this.mimeType }) }); this.onstop?.(); }
+      }
+      window.MediaRecorder = MessageRecorder;
+      window.messageTranscript = '大家不要迟到';
+      window.SpeechRecognition = class {
+        start() {} abort() {}
+        stop() { this.onresult?.({ results: [[{ transcript: window.messageTranscript }]] }); this.onend?.(); }
+      };
+    ` });
+    const messageRecord = page.getByRole("button", { name: "按住说话，松开发送", exact: true });
+    await messageRecord.focus(); await page.keyboard.down("Space"); await page.waitForTimeout(500); await page.keyboard.up("Space");
+    await page.getByText("留言录好了，会和活动一起发布。请核对后确认发布。", { exact: true }).waitFor();
+    await page.getByRole("button", { name: "播放语音", exact: true }).waitFor();
+    await page.getByRole("button", { name: "删除这段留言", exact: true }).click();
+    await page.evaluate(() => { (window as any).messageTranscript = "不用了"; });
+    await messageRecord.focus(); await page.keyboard.down("Space"); await page.waitForTimeout(400); await page.keyboard.up("Space");
+    await page.getByText("好的，不录留言。请核对后确认发布。", { exact: true }).waitFor();
+    assert.equal(await page.getByRole("button", { name: "播放语音", exact: true }).count(), 0);
+    const directRecord = page.getByRole("button", { name: "长按录音", exact: false });
+    await directRecord.focus(); await page.keyboard.down("Space"); await page.waitForTimeout(400); await page.keyboard.up("Space");
+    await page.getByRole("button", { name: "播放语音", exact: true }).waitFor();
     await page.getByRole("button", { name: "确认发布", exact: true }).click();
     await question("活动已发布");
-    assert.equal(await client.activity.count({ where: { hostId: residentId } }), 1);
-    console.log("PASS 完整表达、明确确认拦截及真实单次活动发布");
+    const activityWithMessage = await client.activity.findFirstOrThrow({ where: { hostId: residentId } });
+    assert.match(String((activityWithMessage.data as { messageAudio?: string }).messageAudio), /^\/api\/v1\/voices\//);
+    await page.getByRole("link", { name: "查看邀约" }).click();
+    await page.getByRole("region", { name: "发起人想说的话" }).waitFor();
+    console.log("PASS 完整表达、留言录音、明确确认及真实单次活动发布");
     await page.goto("http://127.0.0.1:4311/start/voice");
     await answer("后天下午三点在万绿园东门打牌");
     await page.getByRole("button", { name: /万绿园东门/ }).click();
@@ -423,7 +455,7 @@ async function main() {
         start() { this.state = "recording"; window.startedRecordings++; }
         stop() {
           this.state = "inactive";
-          this.ondataavailable?.({ data: new Blob(["voice recording"], { type: this.mimeType }) });
+          this.ondataavailable?.({ data: new Blob([new Uint8Array([0x1a,0x45,0xdf,0xa3,1,2,3])], { type: this.mimeType }) });
           this.onstop?.();
         }
       }
@@ -493,7 +525,8 @@ async function main() {
     assert.equal(await handsFreePage.getByRole("button", { name: /^播放我的第/ }).count(), 2);
     await handsFreePage.evaluate(() => (window as any).voiceReplies.unshift(""));
     await sendVoice();
-    await handsFreePage.getByText("识别失败", { exact: true }).waitFor();
+    await handsFreePage.getByText("语音留言", { exact: true }).waitFor();
+    await handsFreePage.getByText("留言录好了，会和活动一起发布。请核对后确认发布。", { exact: true }).waitFor();
     assert.equal(await handsFreePage.getByText("这段录音还没发送").count(), 0);
     assert.equal(await handsFreePage.getByRole("button", { name: /^播放我的第/ }).count(), 3);
     await handsFreePage.evaluate(() => { (window as any).delayRecognition = true; (window as any).voiceReplies.unshift("中断后继续发送"); });
@@ -625,8 +658,8 @@ async function main() {
     await autoAudio.addInitScript({ content: `
       window.autoPlayed = [];
       HTMLMediaElement.prototype.play = function () {
-        if (this.src.startsWith("data:audio/mpeg") && window.blockAudio) return Promise.reject(new DOMException("blocked", "NotAllowedError"));
-        if (this.src.startsWith("data:audio/mpeg")) window.autoPlayed.push(this.src);
+        if (this.src.startsWith("data:audio/wav") && window.blockAudio) return Promise.reject(new DOMException("blocked", "NotAllowedError"));
+        if (this.src.startsWith("data:audio/wav")) window.autoPlayed.push(this.src);
         setTimeout(() => this.onended?.(new Event("ended")), 10);
         return Promise.resolve();
       };
@@ -638,7 +671,19 @@ async function main() {
       await route.fulfill({ response, json: data });
     });
     await autoAudio.route("**/api/v1/me/voice-draft", route => route.fulfill({ json: { data: null, updatedAt: null } }));
-    await autoAudio.route("**/api/v1/ai/speech", route => route.fulfill({ json: { audio: "SUQz", mime: "audio/mpeg" } }));
+    const sampleWav = Buffer.alloc(844, 128);
+    sampleWav.write("RIFF", 0); sampleWav.writeUInt32LE(836, 4); sampleWav.write("WAVEfmt ", 8);
+    sampleWav.writeUInt32LE(16, 16); sampleWav.writeUInt16LE(1, 20); sampleWav.writeUInt16LE(1, 22);
+    sampleWav.writeUInt32LE(8000, 24); sampleWav.writeUInt32LE(8000, 28); sampleWav.writeUInt16LE(1, 32); sampleWav.writeUInt16LE(8, 34);
+    sampleWav.write("data", 36); sampleWav.writeUInt32LE(800, 40);
+    const speechRequests = new Map<string, number>();
+    let failSpeechOnce = false;
+    await autoAudio.route("**/api/v1/ai/speech", route => {
+      const text = route.request().postDataJSON().text as string;
+      speechRequests.set(text, (speechRequests.get(text) || 0) + 1);
+      if (failSpeechOnce) { failSpeechOnce = false; return route.fulfill({ status: 503, json: { message: "模拟线路失败" } }); }
+      return route.fulfill({ json: { audio: sampleWav.toString("base64"), mime: "audio/wav" } });
+    });
     const audioPage = await autoAudio.newPage();
     await audioPage.goto("http://127.0.0.1:4311/start/voice");
     await audioPage.getByRole("heading", { name: "您想约大家一起做什么？", exact: true }).waitFor();
@@ -647,11 +692,14 @@ async function main() {
     assert.equal(await firstReply.locator(".voice-message-icon").count(), 1);
     assert.equal(await firstReply.locator(".voice-message-text").innerText(), "您想约大家一起做什么？");
     await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 1);
+    await firstReply.click();
+    await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 2);
+    assert.equal(speechRequests.get("您想约大家一起做什么？"), 1, "同一会话重播不重新请求合成");
     await audioPage.getByRole("button", { name: "用文字回答", exact: true }).click();
     await audioPage.getByLabel("您想说的话").fill("想约大家打太极");
     await audioPage.getByRole("button", { name: "发送这句话", exact: true }).click();
     await audioPage.getByRole("heading", { name: "您想只约这一次，还是以后固定相聚？", exact: true }).waitFor();
-    await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 2);
+    await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 3);
     await audioPage.evaluate(() => { (window as any).blockAudio = true; });
     await audioPage.getByRole("button", { name: "用文字回答", exact: true }).click();
     await audioPage.getByLabel("您想说的话").fill("一次");
@@ -660,15 +708,29 @@ async function main() {
     assert.equal(await audioPage.getByText("点语音气泡可播放老友帮的回复", { exact: true }).count(), 0);
     await audioPage.evaluate(() => { (window as any).blockAudio = false; });
     await audioPage.getByRole("button", { name: /^播放老友帮第/ }).last().click();
-    await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 3);
+    await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 4);
+    const counts = [...speechRequests.values()];
+    assert(counts.every(count => count === 1), "播放受阻后重试应复用缓存");
+    await audioPage.reload();
+    await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 1);
+    assert.equal(speechRequests.get("您想约大家一起做什么？"), 2, "重新进入页面应新建会话缓存");
+    failSpeechOnce = true;
+    await audioPage.reload();
+    await audioPage.waitForFunction(() => !!document.querySelector('button[aria-label^="播放老友帮第"]'));
+    await audioPage.waitForTimeout(150);
+    assert.equal(speechRequests.get("您想约大家一起做什么？"), 3);
+    await audioPage.getByRole("button", { name: /^播放老友帮第/ }).first().click();
+    await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 1);
+    assert.equal(speechRequests.get("您想约大家一起做什么？"), 4, "合成失败后允许重新请求");
     await autoAudio.close();
-    console.log("PASS 老友帮初始提问和后续回复自动播放");
+    console.log("PASS 自动播放、重播复用会话缓存及新会话重新合成");
   } finally {
     await browser.close();
     await client.team.deleteMany({ where: { creatorId: residentId } });
     await client.activity.deleteMany({ where: { hostId: residentId } });
     await client.publication.deleteMany({ where: { key: { startsWith: residentId + ":" } } });
     await client.audit.deleteMany({ where: { actorId: { in: [adminId, residentId] } } });
+    await client.voiceClip.deleteMany({ where: { ownerId: residentId } });
     await client.notice.deleteMany({ where: { userId: residentId } });
     await client.user.deleteMany({ where: { id: { in: [adminId, residentId] } } });
     if (old) await client.systemSetting.upsert({ where: { key }, create: { key, value: json(old.value) }, update: { value: json(old.value) } });

@@ -545,6 +545,7 @@ export function publish(db: Database, d: Draft) {
       placeLocation: d.placeLocation,
       recognition: d.recognition.trim(),
       recognitionAudio: d.recognitionAudio,
+      messageAudio: d.messageAudio,
       contactByPhone: !!d.contactByPhone,
       art: d.trip ? "coast" : "walk",
       distance: 0,

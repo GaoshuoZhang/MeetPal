@@ -18,6 +18,11 @@ try{
  await go('/start');await page.screenshot({path:'artifacts/entry-pages/start.png'});
  const voice=page.getByRole('link',{name:'用语音发起活动',exact:true});
  assert(await voice.isVisible());assert.equal(await voice.getAttribute('href'),'/start/voice');
+ const firstVoiceBox=await voice.boundingBox(), tabBox=await page.getByRole('navigation',{name:'主要导航'}).boundingBox();
+ assert(firstVoiceBox.y + firstVoiceBox.height <= tabBox.y + 1);
+ await page.locator('.screen-content').evaluate(el=>{el.scrollTop=el.scrollHeight;});
+ const scrolledVoiceBox=await voice.boundingBox();assert(Math.abs(scrolledVoiceBox.y-firstVoiceBox.y)<1, '语音入口应固定在底部');
+ await page.locator('.screen-content').evaluate(el=>{el.scrollTop=0;});
  assert.equal(await page.getByText('和老友帮一起填写邀约').count(),0);
  assert.equal(await page.locator('.voice-start-panel').count(),0);
  snapshot.settings.aiInvitation.enabled=false;await go('/start');

@@ -1,3 +1,4 @@
+import { VoicePlayer } from "../components/voice-player";
 import { PlanChanges } from "../components/plan-changes";
 import { useState } from "react";
 import { ReasonForm } from "../components/management-forms";
@@ -57,6 +58,7 @@ export default function Record() {
           <p className="detail-tag">我的活动记录 · {statusLabel(a, db.now)}</p>
           <h1 className="detail-title">{a.title}</h1>
           {a.description && <p className="detail-desc detail-intro">{a.description}</p>}
+          {a.messageAudio && <VoicePlayer title="发起人想说的话" src={a.messageAudio} />}
           <MeetingInfo activity={a} meeting={r?.meeting} showCover />
           <PlanChanges changes={a.changes} />
           {r?.attendance !== "pending" && <p className="record-status">{result}</p>}

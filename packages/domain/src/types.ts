@@ -65,6 +65,7 @@ export type Activity = {
   hostId: string;
   recognition: string;
   recognitionAudio?: string;
+  messageAudio?: string;
   contactByPhone?: boolean;
   /** 0 means unlimited registration. */
   capacity: number;
@@ -130,6 +131,7 @@ export type Draft = {
   cycle: Cycle;
   recognition: string;
   recognitionAudio?: string;
+  messageAudio?: string;
   contactByPhone?: boolean;
   capacity: string;
   duration: string;
