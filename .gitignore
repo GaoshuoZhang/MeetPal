@@ -13,6 +13,8 @@ apps/api/src/generated/
 /*.sql
 /*.sql.gz
 /backups/
+/.demo-data/
+/.dev-data/
 /apps/api/seed-assets/*.png
 
 d.env

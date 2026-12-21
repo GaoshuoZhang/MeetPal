@@ -26,7 +26,7 @@ export class ApplicationService {
     const client = this.database.client;
     const [state, users] = await Promise.all([
       client.$transaction((tx) => readState(tx, identity), {
-        isolationLevel: "RepeatableRead",
+        isolationLevel: process.env.MEETPAL_DEMO === "1" ? "Serializable" : "RepeatableRead",
       }),
       client.user.findMany({ select: { id: true, name: true, role: true } }),
     ]);
@@ -286,7 +286,7 @@ export class ApplicationService {
           ),
         };
       },
-      { isolationLevel: "RepeatableRead" },
+      { isolationLevel: process.env.MEETPAL_DEMO === "1" ? "Serializable" : "RepeatableRead" },
     );
   }
   async operate(actorId: string, raw: unknown) {

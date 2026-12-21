@@ -13,6 +13,7 @@ import { DatabaseService } from "./database.service";
 import { Amap } from "./amap";
 import { rateLimit, actor } from "./auth";
 import { locationInput, regions } from "./validation";
+import { demoDistricts, demoSearch } from "./demo-places";
 
 @Controller("geo")
 export class GeoController {
@@ -43,7 +44,7 @@ export class GeoController {
       })
       .strict()
       .parse(raw);
-    return { data: await new Amap(this.db.client).districts(parent) };
+    return { data: process.env.MEETPAL_DEMO === "1" ? demoDistricts(parent) : await new Amap(this.db.client).districts(parent) };
   }
   @Post("search") async search(@Req() req: Request, @Body() raw: unknown) {
     const user = (await actor(this.db.client, req))!;
@@ -56,6 +57,7 @@ export class GeoController {
       })
       .strict()
       .parse(raw);
+    if (process.env.MEETPAL_DEMO === "1") return demoSearch(input.keywords, input.scope, input.page);
     return new Amap(this.db.client).search(
       input.keywords,
       input.scope,

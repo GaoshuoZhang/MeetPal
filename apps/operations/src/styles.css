@@ -212,7 +212,7 @@ h3 {
 .login-story > span {
   font-size: 13px;
   letter-spacing: 3px;
-  color: rgba(0, 0, 0, 0.45);
+  color: #595959;
 }
 .login-story h1 {
   font-size: 48px;
@@ -228,7 +228,13 @@ h3 {
 }
 .login-card .ant-btn-primary {
   margin-top: 20px;
+  background: #0958d9;
+  color: #fff;
 }
+.login-card .ant-btn-primary:not(:disabled):hover { background: #003eb3; color: #fff; }
+.settings-section-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-bottom: 20px; }
+.settings-section-nav a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: underline; text-underline-offset: 3px; }
+#ai-settings, #system-settings-form { scroll-margin-top: 20px; }
 .login-card .ant-alert {
   margin-top: 16px;
 }

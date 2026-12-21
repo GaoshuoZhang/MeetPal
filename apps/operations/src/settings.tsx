@@ -36,6 +36,10 @@ export default function SystemSettings() {
   }, []);
   return (
     <div className="system-settings">
+      <nav className="settings-section-nav" aria-label="系统配置分区">
+        <a href="#system-settings-form">基础、短信与地图</a>
+        <a href="#ai-settings">AI 线路配置</a>
+      </nav>
       {error && (
         <Alert
           type="error"
@@ -49,6 +53,7 @@ export default function SystemSettings() {
       {saved && <Alert type="success" showIcon title="系统配置已保存" />}
       {data && (
         <Form
+          id="system-settings-form"
           className="settings-form"
           form={form}
           initialValues={{

@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { AudioOutlined, CheckCircleOutlined, EditOutlined, SoundOutlined } from "@ant-design/icons";
 import { createPortal } from "react-dom";
-import { useNavigate } from "react-router";
+import { useBlocker, useNavigate } from "react-router";
 import type { InvitationTurnResult, Venue, VoiceDraftResponse } from "@meetpal/domain";
 import { FormFooter } from "../components/form-footer";
 import { AppLink, PageTransition } from "../components/transitions";
@@ -21,7 +21,7 @@ const disabledAvailability = { enabled: false, transcription: false, speech: fal
 type Publication = { id: string; kind: "activity" | "team" };
 type ChatMessage = { role: "assistant" | "resident"; text: string; audio?: string };
 
-function VoiceMessagePlayer({ src, onPlay }: { src: string; onPlay: () => void }) {
+function VoiceMessagePlayer({ src, onPlay, index }: { src: string; onPlay: () => void; index: number }) {
   const audio = useRef<HTMLAudioElement>(null);
   const [playing, setPlaying] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -37,11 +37,23 @@ function VoiceMessagePlayer({ src, onPlay }: { src: string; onPlay: () => void }
       if (!player) return;
       if (!player.paused) player.pause();
       else void player.play().catch(() => setFailed(true));
-    }} aria-label={playing ? "暂停我的语音" : "播放我的语音"}>
+    }} aria-label={`${playing ? "暂停" : "播放"}我的第${index + 1}条语音`}>
       <SoundOutlined aria-hidden /> {playing ? "暂停播放" : "点击播放语音"}
     </button>
     {failed && <span role="alert">语音播放失败，请检查声音设置。</span>}
   </>;
+}
+
+function PendingRecording({ blob, reason, retry, discard, edit, retryLabel, busy }: { blob: Blob; reason: string; retry: () => void; discard: () => void; edit: () => void; retryLabel: string; busy: boolean }) {
+  const [url, setUrl] = useState("");
+  useEffect(() => { const value = URL.createObjectURL(blob); setUrl(value); return () => URL.revokeObjectURL(value); }, [blob]);
+  return <section className="voice-invite-summary" aria-label="保留的录音">
+    <h2>录音已保留在本页</h2><p>{reason}</p>
+    {url && <audio controls src={url} aria-label="重听保留的录音" />}
+    <div className="voice-modal-actions"><button type="button" className="btn" disabled={busy} onClick={retry}>{retryLabel}</button>
+      <button type="button" className="btn secondary" disabled={busy} onClick={edit}>听录音后用文字回答</button>
+      <button type="button" className="btn secondary" disabled={busy} onClick={discard}>删除这段录音</button></div>
+  </section>;
 }
 
 export default function VoiceInvitationPage() {
@@ -67,6 +79,9 @@ export default function VoiceInvitationPage() {
   const [text, setText] = useState("");
   const [result, setResult] = useState<Publication>();
   const [newPrompt, setNewPrompt] = useState(false);
+  const [publishPrompt, setPublishPrompt] = useState(false);
+  const [saveRecordingPrompt, setSaveRecordingPrompt] = useState(false);
+  const [tapRecording, setTapRecording] = useState(false);
   const [pendingChoice, setPendingChoice] = useState<{ storage: string; draft: VoiceInvitation }[]>();
   const [conflict, setConflict] = useState(false);
   const [localCopy, setLocalCopy] = useState<VoiceInvitation>();
@@ -77,6 +92,7 @@ export default function VoiceInvitationPage() {
   const gestureRef = useRef<"send" | "cancel" | "text">("send");
   const [gesture, setGesture] = useState<"send" | "cancel" | "text">("send");
   const resultMode = useRef<"send" | "text">("send");
+  const allowLeave = useRef(false);
   const voice = useVoiceConversation(availability, (answer, audio) => {
     if (resultMode.current === "text") {
       resultMode.current = "send";
@@ -87,6 +103,22 @@ export default function VoiceInvitationPage() {
     audioUrls.current.push(url);
     void submitReply(answer, true, url);
   }, setError);
+  const blocker = useBlocker(() => !!voice.pendingAudio && !allowLeave.current);
+  useEffect(() => { if (voice.phase === "idle") setTapRecording(false); }, [voice.phase]);
+  useEffect(() => {
+    if (!tapRecording || voice.phase !== "recording") return;
+    const app = document.querySelector<HTMLElement>(".app");
+    if (!app) return;
+    const previous = app.inert;
+    app.inert = true;
+    return () => { app.inert = previous; };
+  }, [tapRecording, voice.phase]);
+  useEffect(() => {
+    if (!voice.pendingAudio) return;
+    const beforeUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ""; };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, [voice.pendingAudio]);
 
   function commit(value: VoiceInvitation) {
     sessionRef.current = value;
@@ -100,6 +132,7 @@ export default function VoiceInvitationPage() {
       if (identity.current) generation.current++;
       identity.current = "";
       voice.stop();
+      voice.discardPending();
       busyRef.current = false;
       setBusy(false);
       setCloudReady("");
@@ -109,11 +142,13 @@ export default function VoiceInvitationPage() {
       setSession(undefined);
       return;
     }
+    if (identity.current && identity.current !== db.identity) pendingLogin.current = false;
     if (identity.current !== db.identity && !pendingLogin.current) {
       generation.current++;
       busyRef.current = false;
       setBusy(false);
       voice.stop();
+      voice.discardPending();
       setResult(undefined);
       setConflict(false);
       setLocalCopy(undefined);
@@ -221,14 +256,20 @@ export default function VoiceInvitationPage() {
   }
   async function submitReply(answer: string, fromVoice = false, audio?: string) {
     const value = sessionRef.current;
-    if (!value || busyRef.current || result || !answer.trim()) return;
+    if (!value || busyRef.current || result || !answer.trim()) { if (fromVoice) voice.stop(); return; }
     const reply = answer.trim();
+    if (voice.hasPending() && isPublishConfirmation(reply)) {
+      if (fromVoice) voice.stop();
+      setError("您还有一段保留的录音，请先重试识别、用文字回答或删除录音，再发布邀约。");
+      return;
+    }
+    if (fromVoice) voice.stop();
     setMessages(previous => [...previous, { role: "resident", text: reply, audio }]);
     const q = currentQuestion(value);
     if (isSaveRequest(reply)) { await saveAndExit(); return; }
     if (isRepeatRequest(reply)) { readQuestion(value, false); return; }
     if (isPublishConfirmation(reply)) {
-      if (q.id === "review") await confirmPublish();
+      if (q.id === "review") { if (fromVoice) { voice.stop(); setPublishPrompt(true); } else await confirmPublish(); }
       else { setError("还有信息需要确认，请先回答当前问题。"); readQuestion(value, false); }
       return;
     }
@@ -254,8 +295,12 @@ export default function VoiceInvitationPage() {
           setError("刚才这句话还没完全听明白，可以再说具体一点。");
         await advance(mergeIntent(value, response.patch, reply, response.clear), ticket, fromVoice);
       }
+      if (!fromVoice && ticket === generation.current) voice.discardPending();
     } catch (e) {
-      if (ticket === generation.current) { voice.stop(); setError((e as Error).message); }
+      if (ticket === generation.current) {
+        voice.stop(); setError((e as Error).message);
+        if (!fromVoice && voice.hasPending()) { setText(reply); setTyping(true); }
+      }
     } finally {
       if (ticket === generation.current) { busyRef.current = false; setBusy(false); }
     }
@@ -284,7 +329,8 @@ export default function VoiceInvitationPage() {
     } catch (e) { if (ticket === generation.current) setError((e as Error).message); }
     finally { if (ticket === generation.current) { busyRef.current = false; setBusy(false); } }
   }
-  async function saveAndExit() {
+  async function saveAndExit(allowRecordingLoss = false) {
+    if (voice.hasPending() && !allowRecordingLoss) { setSaveRecordingPrompt(true); return; }
     voice.stop();
     const value = sessionRef.current;
     if (!value || busyRef.current) return;
@@ -303,6 +349,7 @@ export default function VoiceInvitationPage() {
           };
         }
         if (cloud.current.id && cloud.current.id !== value.id) {
+          allowLeave.current = true;
           void navigate("/start", { state: { result: "本次对话已保存在当前设备，账号中的另一份草稿仍保留。" } });
           return;
         }
@@ -317,11 +364,13 @@ export default function VoiceInvitationPage() {
         return;
       } finally { busyRef.current = false; setBusy(false); }
     }
+    allowLeave.current = true;
     void navigate("/start", { state: { result: "语音邀约草稿已保存，可以下次继续对话。" } });
   }
   async function confirmPublish() {
     const value = sessionRef.current;
     if (!value || busyRef.current || result) return;
+    if (voice.hasPending()) { setError("您还有一段保留的录音，请先重试识别、用文字回答或删除录音，再发布邀约。"); return; }
     voice.stop();
     if (value.pendingReply) { setError("刚才的话还未处理，请先重试，或明确放弃这句话。"); return; }
     const draft = invitationDraft(value);
@@ -429,6 +478,7 @@ export default function VoiceInvitationPage() {
     if (identity.current && (previousStorage.startsWith("pending:") || previousStorage.startsWith("recovery:")))
       storageIdentity.current = `pending:${identity.current}:${next.id}`;
     if (commit(next)) {
+      voice.discardPending();
       if (previous && previousStorage !== storageIdentity.current)
         clearVoiceInvitation(previousStorage, previous.id);
       setConflict(false);
@@ -466,12 +516,14 @@ export default function VoiceInvitationPage() {
   const voiceLabel = voice.phase === "recording" ? "松开发送" :
     voice.phase === "processing" || busy ? "正在识别和理解…" : "按住说话";
   function startHolding() {
-    if (busy || voice.phase === "processing") return;
+    if (busy || voice.phase === "processing") return false;
     document.querySelectorAll<HTMLAudioElement>(".voice-chat-audio").forEach(audio => audio.pause());
     resultMode.current = "send";
     gestureRef.current = "send"; setGesture("send");
     setTyping(false); setError("");
+    const canStart = voice.canStart();
     void voice.start();
+    return canStart;
   }
   return <PageTransition>
     <section className="content-pad voice-invite">
@@ -479,6 +531,10 @@ export default function VoiceInvitationPage() {
         <h1 className="voice-chat-page-title">语音发起邀约</h1>
         <button type="button" className="voice-invite-link" onClick={() => void saveAndExit()} disabled={busy}>先存草稿</button>
       </div>
+      <details className="voice-draft-notice">
+        <summary>录音只保留在本页，最长 45 秒</summary>
+        <p>对话文字和录音离开后不再保留；保存草稿会保存邀约信息。录音到时后可确认或取消。</p>
+      </details>
       <div className="voice-chat" aria-label="语音对话记录">
         {messages.map((message, index) => <div key={index} className={`voice-chat-row ${message.role}`}>
           <span className="voice-chat-avatar" aria-hidden>{message.role === "assistant" ? "帮" : "我"}</span>
@@ -487,9 +543,9 @@ export default function VoiceInvitationPage() {
             {message.role === "assistant" ? <button type="button" className="voice-chat-bubble" onClick={() => {
               document.querySelectorAll<HTMLAudioElement>(".voice-chat-audio").forEach(audio => audio.pause());
               void voice.speak(message.text);
-            }} aria-label="播放老友帮的语音">
+            }} aria-label={`播放老友帮第${messages.slice(0, index).filter(item => item.role === "assistant").length + 1}条语音：${message.text.slice(0, 30)}`}>
               <SoundOutlined aria-hidden /> 点击播放语音
-            </button> : message.audio ? <VoiceMessagePlayer src={message.audio} onPlay={() => voice.stop()} /> :
+            </button> : message.audio ? <VoiceMessagePlayer src={message.audio} index={messages.slice(0, index).filter(item => item.role === "resident" && item.audio).length} onPlay={() => voice.stop()} /> :
               <span className="voice-chat-bubble">文字消息</span>}
             {message.role === "assistant" && index === messages.length - 1 &&
               <h2 className="voice-chat-current-question" aria-live="polite">{review ? "信息都齐了，准备发布。" : question.text}</h2>}
@@ -507,6 +563,9 @@ export default function VoiceInvitationPage() {
         <h2>{review ? session.intent.title : "已经记下"}</h2>
         <dl>{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
       </details>}
+      {voice.pendingAudio && <PendingRecording blob={voice.pendingAudio.blob} reason={voice.pendingAudio.reason}
+        retry={() => void voice.retryPending()} discard={() => { voice.discardPending(); setError(""); }}
+        edit={() => { setTyping(true); setError(""); }} retryLabel={voice.pendingAudio.text ? "确认发送这段录音" : "重试识别"} busy={voice.phase === "processing"} />}
       <Notice error>{error}</Notice>
       <Notice error>{storageError}</Notice>
       {conflict && <button type="button" className="btn secondary" disabled={busy} onClick={() => void loadCloudDraft()}>查看账号中的较新草稿</button>}
@@ -529,6 +588,7 @@ export default function VoiceInvitationPage() {
         <button type="button" className="voice-composer-toggle" disabled={busy}
           aria-label={typing ? "切换语音输入" : "用文字回答"} onClick={() => { voice.stop(); setTyping(!typing); }}>
           {typing ? <AudioOutlined aria-hidden /> : <EditOutlined aria-hidden />}
+          <span className="voice-composer-label" aria-hidden>{typing ? "语音" : "文字"}</span>
         </button>
         {typing ? <form className="voice-composer-form" onSubmit={event => { event.preventDefault(); void submitReply(text); }}>
           <label className="voice-chat-current-question" htmlFor="voice-answer">您想说的话</label>
@@ -558,31 +618,55 @@ export default function VoiceInvitationPage() {
             else { resultMode.current = gestureRef.current; voice.release(); }
             setGesture("send");
           }}
-          onPointerCancel={event => { if (pointer.current === event.pointerId) { pointer.current = null; voice.stop(); } }}
-          onLostPointerCapture={() => { if (pointer.current !== null) { pointer.current = null; voice.stop(); } }}
+          onPointerCancel={event => { if (pointer.current === event.pointerId) { pointer.current = null; voice.interrupt(); } }}
+          onLostPointerCapture={() => { if (pointer.current !== null) { pointer.current = null; voice.interrupt(); } }}
           onKeyDown={event => { if ((event.key === " " || event.key === "Enter") && !event.repeat) { event.preventDefault(); startHolding(); } }}
           onKeyUp={event => { if (event.key === " " || event.key === "Enter") { event.preventDefault(); voice.release(); } }}>
           <b aria-live="polite">{voiceLabel}</b>
         </button>}
         </div>
         <div className="voice-invite-secondary">
+          <button type="button" className="btn secondary" disabled={busy || !!voice.pendingAudio}
+            onClick={() => { if (tapRecording) { voice.release(); setTapRecording(false); } else { setTapRecording(startHolding()); } }}>
+            {tapRecording && voice.phase === "recording" ? "结束录音并发送" : "点击开始录音"}
+          </button>
+          {tapRecording && voice.phase === "recording" && <button type="button" className="btn secondary" onClick={() => { voice.stop(); setTapRecording(false); }}>取消录音</button>}
           {review ? <button type="button" className="btn" disabled={busy} onClick={() => void confirmPublish()}>
             {busy ? "正在发布…" : "确认发布"}
           </button> : null}
         </div>
       </div>
     </FormFooter>
-    {voice.phase === "recording" && createPortal(<div className="voice-record-overlay" aria-live="polite">
+    {voice.phase === "recording" && createPortal(<div className="voice-record-overlay" aria-live="polite" role={tapRecording ? "dialog" : undefined} aria-modal={tapRecording || undefined} aria-label={tapRecording ? "正在录音" : undefined} style={{ pointerEvents: tapRecording ? "auto" : "none" }}>
       <div className={`voice-record-wave ${gesture}`}><AudioOutlined aria-hidden /><span>▂▃▅▃▆▅▃▆▃▂</span></div>
-      <p>{gesture === "cancel" ? "松开取消" : gesture === "text" ? "松开转文字" : "松开发送语音"}</p>
-      <div className="voice-record-zones"><span className={gesture === "cancel" ? "selected" : ""}>↖ 滑到这里取消</span><span className={gesture === "text" ? "selected" : ""}>↗ 滑到这里转文字</span></div>
+      <p>{tapRecording ? "正在录音" : gesture === "cancel" ? "松开取消" : gesture === "text" ? "松开转文字" : "松开发送语音"}</p>
+      <span className="voice-record-countdown">还可录 {voice.secondsLeft} 秒</span>
+      {tapRecording ? <div className="voice-record-zones">
+        <button type="button" className="btn secondary" onClick={() => { voice.stop(); setTapRecording(false); }}>取消录音</button>
+        <button type="button" className="btn" autoFocus onClick={() => { voice.release(); setTapRecording(false); }}>结束录音并发送</button>
+      </div> : <div className="voice-record-zones"><span className={gesture === "cancel" ? "selected" : ""}>↖ 滑到这里取消</span><span className={gesture === "text" ? "selected" : ""}>↗ 滑到这里转文字</span></div>}
     </div>, document.body)}
+    {saveRecordingPrompt && <Modal title="录音还未保存" close={() => setSaveRecordingPrompt(false)}>
+      <p>草稿只保存邀约信息，不保存这段录音。离开后录音将丢失。</p>
+      <div className="voice-modal-actions"><button type="button" className="btn" onClick={() => { setSaveRecordingPrompt(false); void saveAndExit(true); }}>继续保存草稿并离开</button>
+        <button type="button" className="btn secondary" onClick={() => setSaveRecordingPrompt(false)}>继续处理录音</button></div>
+    </Modal>}
+    {blocker.state === "blocked" && <Modal title="录音还未保存" close={() => blocker.reset()}>
+      <p>这段录音只保留在本页，离开后将丢失。</p>
+      <div className="voice-modal-actions"><button type="button" className="btn" onClick={() => blocker.proceed()}>离开并放弃录音</button>
+        <button type="button" className="btn secondary" onClick={() => blocker.reset()}>继续处理录音</button></div>
+    </Modal>}
+    {publishPrompt && <Modal title="确认发布邀约？" close={() => setPublishPrompt(false)}>
+      <p>听到您说“确认发布”。请核对邀约信息后，点击确认发布。</p>
+      <div className="voice-modal-actions"><button type="button" className="btn" onClick={() => { setPublishPrompt(false); void confirmPublish(); }}>确认发布</button>
+        <button type="button" className="btn secondary" onClick={() => setPublishPrompt(false)}>继续修改</button></div>
+    </Modal>}
     {login && <Modal title="登录后发布邀约" close={() => { pendingLogin.current = false; setLogin(false); }}>
       <p className="form-intro">邀约内容已经记下，登录后即可继续发布。</p>
       <LoginForm done={loginComplete} />
     </Modal>}
     {newPrompt && <Modal title="重新开始语音邀约？" close={() => setNewPrompt(false)}>
-      <p>本次还没有发布的语音对话内容将被清除。</p>
+      <p>本次还没有发布的语音对话内容{voice.pendingAudio ? "和保留的录音" : ""}将被清除。</p>
       <div className="voice-modal-actions">
         <button type="button" className="btn" onClick={() => void startOver()}>重新开始</button>
         <button type="button" className="btn secondary" onClick={() => setNewPrompt(false)}>继续这次对话</button>

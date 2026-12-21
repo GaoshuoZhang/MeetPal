@@ -1,6 +1,7 @@
 @import "tailwindcss/theme" layer(theme);
 @import "tailwindcss/utilities" layer(utilities);
 @import "./prototype.css";
+@source not "../../../.demo-data";
 
 /* Application layout around the approved C surfaces and B date cards. */
 /* Continuous voice invitation */
@@ -1900,3 +1901,26 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 .voice-record-zones .selected { background: #f3e9de; color: #302620; }
 .large-text .voice-chat-shell .voice-invite-mic { font-size: 22px; }
 .large-text .voice-composer-toggle { flex-basis: 50px; width: 50px; height: 50px; }
+
+/* Keep large-text choices readable while exposing more than one choice on small phones. */
+@media (max-width: 380px) {
+  .large-text .start-hub { padding-top: 14px; padding-bottom: 14px; }
+  .large-text .start-hub .form-title { font-size: 30px; line-height: 1.25; }
+  .large-text .start-hub .form-intro { font-size: 21px; line-height: 1.4; margin: 8px 0 14px; }
+  .large-text .start-invitations { gap: 12px; }
+  .large-text .start-invitation { display: grid; grid-template-columns: 76px minmax(0, 1fr); }
+  .large-text .start-scene { width: 76px; height: 100%; min-height: 142px; aspect-ratio: auto; object-fit: cover; }
+  .large-text .start-invitation-body { padding: 10px 12px; }
+  .large-text .start-kind, .large-text .start-description, .large-text .start-examples, .large-text .start-action { font-size: 18px; line-height: 1.35; }
+  .large-text .start-invitation h2 { font-size: 22px; line-height: 1.25; margin: 3px 0 5px; }
+  .large-text .start-invitation-foot { gap: 5px; margin-top: 8px; padding-top: 7px; }
+  .large-text .voice-start-panel { padding: 12px; margin-bottom: 12px; }
+  .large-text .voice-start-panel h2 { font-size: 22px; }
+  .large-text .voice-start-panel p { font-size: 19px; line-height: 1.4; margin: 6px 0 10px; }
+}
+.voice-composer-label { font-size: 14px; line-height: 1.15; font-weight: 650; }
+.voice-composer-toggle:has(.voice-composer-label) { display: flex; flex-direction: column; gap: 2px; width: auto; min-width: 52px; height: auto; min-height: 52px; border: 0; border-radius: 10px; }
+.voice-draft-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.voice-draft-actions .btn { flex: 1 1 130px; width: auto; }
+.voice-draft-notice { padding: 12px; margin: 10px 0; border: 1px solid var(--control-border); border-radius: 12px; background: var(--paper); }
+.voice-record-countdown { font-size: 1rem; font-weight: 700; }

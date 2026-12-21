@@ -1,9 +1,10 @@
-import { BadRequestException, ServiceUnavailableException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ServiceUnavailableException } from "@nestjs/common";
 import { z } from "zod";
 import type { AiAdminSettings, AiLineKind, AiAvailability } from "@meetpal/domain";
 import type { PrismaClient } from "./generated/prisma/client";
 import { locked, json } from "./repository";
 import { open, seal } from "./config-crypto";
+import { randomUUID } from "node:crypto";
 
 export const lineKinds = ["chat", "transcription", "speech"] as const;
 const key = "ai-invitation";
@@ -18,8 +19,9 @@ const settingsInput = z.object({
   chat: lineInput,
   transcription: lineInput,
   speech: lineInput,
+  versions: z.object({ chat: z.string().min(1).max(80), transcription: z.string().min(1).max(80), speech: z.string().min(1).max(80) }).strict().optional(),
 }).strict();
-type StoredLine = Omit<z.infer<typeof lineInput>, "apiKey"> & { credential?: string };
+type StoredLine = Omit<z.infer<typeof lineInput>, "apiKey"> & { credential?: string; version?: string };
 type StoredSettings = Record<AiLineKind, StoredLine>;
 const emptyLine = (): StoredLine => ({ enabled: false, baseUrl: "", model: "", voice: "" });
 
@@ -45,8 +47,8 @@ async function stored(client: Pick<PrismaClient, "systemSetting">): Promise<Stor
 export async function getAiAdminSettings(client: PrismaClient): Promise<AiAdminSettings> {
   const value = await stored(client);
   const adminLine = (line: StoredLine) => {
-    const { credential, ...config } = line;
-    return { ...config, keyConfigured: Boolean(credential) };
+    const { credential, version, ...config } = line;
+    return { ...config, version: version || "legacy", keyConfigured: Boolean(credential) };
   };
   return { chat: adminLine(value.chat), transcription: adminLine(value.transcription), speech: adminLine(value.speech) };
 }
@@ -56,8 +58,11 @@ export async function publicAiAvailability(client: PrismaClient): Promise<AiAvai
 }
 export async function saveAiAdminSettings(client: PrismaClient, raw: unknown, actorId: string) {
   const input = settingsInput.parse(raw);
+  if (!input.versions) throw new ConflictException("页面版本已过期，请刷新页面后保存线路配置。");
   await locked(client, async (tx) => {
     const old = await stored(tx);
+    if (lineKinds.some(kind => (old[kind].version || "legacy") !== input.versions![kind]))
+      throw new ConflictException("线路配置已被其他管理员更新，请保留当前输入并重新加载核对后再保存。");
     const next = { ...old };
     for (const kind of lineKinds) {
       const { apiKey, ...config } = input[kind];
@@ -67,7 +72,7 @@ export async function saveAiAdminSettings(client: PrismaClient, raw: unknown, ac
       if (old[kind].credential && old[kind].baseUrl !== baseUrl && !apiKey && config.enabled)
         throw new BadRequestException("更改 AI 接口地址时，请重新填写该线路的 API Key。");
       const credential = apiKey ? seal(apiKey) : old[kind].baseUrl === baseUrl ? old[kind].credential : undefined;
-      next[kind] = { ...config, baseUrl, ...(credential ? { credential } : {}) };
+      next[kind] = { ...config, baseUrl, version: randomUUID(), ...(credential ? { credential } : {}) };
     }
     await tx.systemSetting.upsert({
       where: { key },
@@ -87,6 +92,6 @@ export async function getAiLine(client: PrismaClient, kind: AiLineKind) {
   const line = lines[kind];
   if (!line.enabled || !line.baseUrl || !line.model)
     throw new ServiceUnavailableException("该 AI 线路暂未开通。");
-  const { credential, ...config } = line;
+  const { credential, version: _version, ...config } = line;
   return { ...config, apiKey: credential ? open(credential) : "" };
 }

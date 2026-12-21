@@ -192,7 +192,8 @@ class ApiController {
 })
 class AppModule {}
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule,
+    process.env.MEETPAL_DEMO === "1" ? { logger: ["warn", "error"] } : {});
   app.useBodyParser("json", { limit: "3mb" });
   app.setGlobalPrefix("api/v1");
   if (process.env.TRUST_PROXY === "loopback")
@@ -209,6 +210,8 @@ async function bootstrap() {
   });
   app.useGlobalFilters(new ApiErrors());
   app.enableShutdownHooks();
-  await app.listen(4310, "127.0.0.1");
+  const port = process.env.MEETPAL_DEMO === "1" ? Number(process.env.MEETPAL_DEMO_API_PORT || 14310) : 4310;
+  if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invalid demo API port.");
+  await app.listen(port, "127.0.0.1");
 }
 void bootstrap();

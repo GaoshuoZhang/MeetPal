@@ -159,16 +159,20 @@ export async function writeState(
     if (!before.published[key])
       await tx.publication.create({ data: { key, entityId } });
 }
-// Lock lives in MySQL, so independent API processes enforce the same ordering.
+// Production uses MySQL row locks. SQLite obtains its write lock by updating
+// the same sentinel row; the demo launcher runs only one local API instance.
 export async function locked<T>(
   client: PrismaClient,
   action: (tx: Prisma.TransactionClient) => Promise<T>,
 ): Promise<T> {
   return client.$transaction(
     async (tx) => {
-      await tx.$queryRaw`SELECT id FROM MutationLock WHERE id = 1 FOR UPDATE`;
+      if (process.env.MEETPAL_DEMO === "1")
+        await tx.$executeRaw`UPDATE MutationLock SET id = id WHERE id = 1`;
+      else
+        await tx.$queryRaw`SELECT id FROM MutationLock WHERE id = 1 FOR UPDATE`;
       return action(tx);
     },
-    { isolationLevel: "ReadCommitted", maxWait: 10000, timeout: 15000 },
+    { isolationLevel: process.env.MEETPAL_DEMO === "1" ? "Serializable" : "ReadCommitted", maxWait: 10000, timeout: 15000 },
   );
 }

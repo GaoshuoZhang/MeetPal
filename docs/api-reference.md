@@ -231,9 +231,9 @@ meta:
 
 | 方法与路径 | 权限与用途 |
 | --- | --- |
-| GET `/ops/ai/settings` | 管理员，返回三条线路的配置和密钥配置状态 |
-| PATCH `/ops/ai/settings` | 管理员，完整更新 chat、transcription、speech，每条包含 enabled、baseUrl、model、voice、可选 apiKey |
-| POST `/ops/ai/test` | 管理员，传入 `{ kind: "chat" | "transcription" | "speech" }`，测试已保存且启用的线路 |
+| GET `/ops/ai/settings` | 管理员，返回三条线路的配置、密钥配置状态及各自的 `version` |
+| PATCH `/ops/ai/settings` | 管理员，完整更新 chat、transcription、speech；每条包含 enabled、baseUrl、model、voice、可选 apiKey，另传 `versions` 包含上次读取的三条线路版本。版本缺失或变更返回 409 |
+| POST `/ops/ai/test` | 管理员，传入 `{ kind: "chat" | "transcription" | "speech", version }`，测试已保存且启用的指定版本线路；版本缺失或测试期间配置变更返回 409 |
 
 线路密钥不出现在读取、公开配置或审计响应中。公开设置包含 `aiInvitation: { enabled, transcription, speech }`，这些是能力开关而非供应商在线状态。
 

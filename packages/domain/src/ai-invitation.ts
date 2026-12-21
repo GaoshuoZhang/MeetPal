@@ -62,5 +62,5 @@ export type AiLineConfig = {
   voice: string;
   keyConfigured: boolean;
 };
-export type AiAdminSettings = Record<AiLineKind, AiLineConfig>;
+export type AiAdminSettings = Record<AiLineKind, AiLineConfig & { version: string }>;
 export type AiSettingsInput = Record<AiLineKind, Omit<AiLineConfig, "keyConfigured"> & { apiKey?: string }>;

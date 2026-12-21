@@ -98,7 +98,9 @@ async function main() {
     const line = { enabled: true, baseUrl, model: "fixture", voice: "fixture", apiKey: secret };
     const config: AiSettingsInput = { chat: line, transcription: line, speech: line };
     assert.equal((await call("/ops/ai/settings", config, "PATCH", "")).status, 401);
-    const saved = await call("/ops/ai/settings", config, "PATCH");
+    const beforeSettings = await call("/ops/ai/settings", undefined, "GET");
+    const versionsOf = (value: any) => Object.fromEntries(["chat", "transcription", "speech"].map(kind => [kind, value[kind].version]));
+    const saved = await call("/ops/ai/settings", { ...config, versions: versionsOf(beforeSettings.data) }, "PATCH");
     assert.equal(saved.status, 200);
     assert.equal(saved.data.chat.keyConfigured, true);
     assert(!JSON.stringify(saved.data).includes(secret));
@@ -107,7 +109,7 @@ async function main() {
     const publicSettings = await call("/settings/public", undefined, "GET", "");
     assert.deepEqual(publicSettings.data.aiInvitation, { enabled: true, transcription: true, speech: true });
     assert(!JSON.stringify(publicSettings.data).includes(baseUrl));
-    for (const kind of ["chat", "transcription", "speech"]) assert.equal((await call("/ops/ai/test", { kind })).status, 201);
+    for (const kind of ["chat", "transcription", "speech"]) assert.equal((await call("/ops/ai/test", { kind, version: saved.data[kind].version })).status, 201);
     const invalid = await call("/ai/invitation/turn", { intent: {}, text: "无效输出", question: "测试" }, "POST", "");
     assert.equal(invalid.status, 401);
     for (const endpoint of ["/ai/invitation/places", "/ai/transcription", "/ai/speech"])
@@ -115,7 +117,7 @@ async function main() {
     console.log("PASS AI 线路鉴权、密钥加密和脱敏、三类线路测试及异常响应");
 
     const disabledVoice = { ...line, enabled: false, apiKey: "" };
-    const updated = await call("/ops/ai/settings", { chat: { ...line, apiKey: "" }, transcription: disabledVoice, speech: disabledVoice }, "PATCH");
+    const updated = await call("/ops/ai/settings", { chat: { ...line, apiKey: "" }, transcription: disabledVoice, speech: disabledVoice, versions: versionsOf(saved.data) }, "PATCH");
     assert.equal(updated.data.chat.keyConfigured, true);
     const context = await browser.newContext({ viewport: { width: 393, height: 852 }, reducedMotion: "reduce" });
     await context.addCookies([
@@ -132,13 +134,13 @@ async function main() {
     await mkdir(artifact, { recursive: true });
     await page.goto("http://127.0.0.1:4312");
     await page.getByRole("menuitem", { name: "系统配置", exact: true }).click();
-    await page.getByText("AI 线路配置", { exact: true }).waitFor();
+    await page.locator("#ai-settings").getByText("AI 线路配置", { exact: true }).waitFor();
     await page.getByRole("button", { name: "保存 AI 线路配置", exact: true }).click();
     await page.getByText("AI 线路配置已保存，可测试已启用的线路。", { exact: true }).waitFor();
     await page.getByRole("button", { name: "测试已保存线路", exact: true }).first().click();
     await page.getByText("测试通过", { exact: true }).waitFor();
     await page.setViewportSize({ width: 1440, height: 1000 });
-    await page.getByText("AI 线路配置", { exact: true }).scrollIntoViewIfNeeded();
+    await page.locator("#ai-settings").getByText("AI 线路配置", { exact: true }).scrollIntoViewIfNeeded();
     await page.screenshot({ path: resolve(artifact, "ops-ai-settings.png"), fullPage: true });
     console.log("PASS 运营后台 AI 线路配置页面");
     await page.setViewportSize({ width: 393, height: 852 });
@@ -386,7 +388,7 @@ async function main() {
     await handsFree.addCookies([{ name: "meetpal_session", value: (await sessionFixture(client, residentId)).split("=")[1], domain: "127.0.0.1", path: "/api/v1" }]);
     await handsFree.addInitScript({ content: `
       window.voiceReplies = ["后天早上八点在万绿园东门约六个人散步，免费，轻松，我穿白色上衣", "第一个", "确认发布"];
-      window.heard = [];
+      window.heard = []; window.startedRecordings = 0; window.stoppedTracks = 0;
       Object.defineProperty(window, "speechSynthesis", { configurable: true, value: {
         cancel() {},
         speak(utterance) {
@@ -394,12 +396,12 @@ async function main() {
           setTimeout(() => { utterance.onstart?.(); utterance.onend?.(); }, 30);
         }
       } });
-      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => { if (window.delayMic) await new Promise(resolve => setTimeout(resolve, 600)); return { getTracks: () => [{ stop() {} }] }; } } });
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => { if (window.delayMic) await new Promise(resolve => setTimeout(resolve, 600)); return { getTracks: () => [{ stop() { window.stoppedTracks++; } }] }; } } });
       class FixtureRecorder {
         static isTypeSupported() { return true; }
         state = "inactive";
         constructor(stream, options) { this.mimeType = options.mimeType; }
-        start() { this.state = "recording"; }
+        start() { this.state = "recording"; window.startedRecordings++; }
         stop() {
           this.state = "inactive";
           this.ondataavailable?.({ data: new Blob(["voice recording"], { type: this.mimeType }) });
@@ -411,9 +413,12 @@ async function main() {
       FixtureRecognition.prototype.start = function () {};
       FixtureRecognition.prototype.abort = function () {};
       FixtureRecognition.prototype.stop = function () {
-        const transcript = window.voiceReplies.shift();
-        if (transcript) this.onresult?.({ results: [[{ transcript }]] });
-        this.onend?.();
+        const finish = () => {
+          const transcript = window.voiceReplies.shift();
+          if (transcript) this.onresult?.({ results: [[{ transcript }]] });
+          this.onend?.();
+        };
+        if (window.delayRecognition) setTimeout(finish, 200); else finish();
       };
       for (const property of ["SpeechRecognition", "webkitSpeechRecognition"]) {
         Object.defineProperty(window, property, { configurable: true, writable: true, value: FixtureRecognition });
@@ -434,12 +439,21 @@ async function main() {
       await handsFreePage.keyboard.up("Space");
     }
     await handsFreePage.evaluate(() => { (window as any).delayMic = true; });
+    await hold.focus(); await handsFreePage.keyboard.down("Space");
+    await handsFreePage.waitForTimeout(100);
+    await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await handsFreePage.waitForTimeout(700);
+    const afterBackground = await handsFreePage.evaluate(() => ({ started: (window as any).startedRecordings, stopped: (window as any).stoppedTracks }));
+    assert.equal(afterBackground.started, 0, "后台授权后不能启动录音");
+    assert.equal(afterBackground.stopped, 1, "迟到的麦克风授权必须释放");
+    await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: false }); document.dispatchEvent(new Event("visibilitychange")); });
+    await handsFreePage.keyboard.up("Space");
     await hold.focus();
     await handsFreePage.keyboard.down("Space");
     await handsFreePage.waitForTimeout(100);
     await handsFreePage.keyboard.up("Space");
     await handsFreePage.getByText("麦克风刚准备好，请再次按住说话。", { exact: true }).waitFor();
-    assert.equal(await handsFreePage.getByRole("button", { name: "播放我的语音" }).count(), 0);
+    assert.equal(await handsFreePage.getByRole("button", { name: /^播放我的第/ }).count(), 0);
     await handsFreePage.evaluate(() => { (window as any).delayMic = false; });
     const bounds = await hold.boundingBox();
     assert(bounds);
@@ -450,7 +464,7 @@ async function main() {
     await handsFreePage.mouse.move(10, startY - 90);
     await handsFreePage.getByText("松开取消", { exact: true }).waitFor();
     await handsFreePage.mouse.up();
-    assert.equal(await handsFreePage.getByRole("button", { name: "播放我的语音" }).count(), 0);
+    assert.equal(await handsFreePage.getByRole("button", { name: /^播放我的第/ }).count(), 0);
     await handsFreePage.mouse.move(startX, startY);
     await handsFreePage.mouse.down(); await handsFreePage.waitForTimeout(450);
     await handsFreePage.mouse.move(390, startY - 90);
@@ -458,7 +472,7 @@ async function main() {
     await handsFreePage.mouse.up();
     await handsFreePage.getByLabel("您想说的话").waitFor();
     assert((await handsFreePage.getByLabel("您想说的话").inputValue()).includes("后天"));
-    assert.equal(await handsFreePage.getByRole("button", { name: "播放我的语音" }).count(), 0);
+    assert.equal(await handsFreePage.getByRole("button", { name: /^播放我的第/ }).count(), 0);
     await handsFreePage.evaluate(() => (window as any).voiceReplies.unshift("后天早上八点在万绿园东门约六个人散步，免费，轻松，我穿白色上衣"));
     await handsFreePage.getByRole("button", { name: "切换语音输入" }).click();
     await handsFreePage.mouse.move(startX, startY);
@@ -469,10 +483,39 @@ async function main() {
     await handsFreePage.screenshot({ path: resolve(artifact, "voice-chat.png") });
     await sendVoice();
     await handsFreePage.getByRole("heading", { name: "信息都齐了，准备发布。" }).waitFor();
-    assert.equal(await handsFreePage.getByRole("button", { name: "播放我的语音" }).count(), 2);
-    await handsFreePage.getByRole("button", { name: "播放老友帮的语音" }).last().click();
+    assert.equal(await handsFreePage.getByRole("button", { name: /^播放我的第/ }).count(), 2);
+    await handsFreePage.getByRole("button", { name: /^播放老友帮第/ }).last().click();
     await handsFreePage.waitForTimeout(100);
+    await handsFreePage.evaluate(() => (window as any).voiceReplies.unshift(""));
     await sendVoice();
+    await handsFreePage.getByRole("heading", { name: "录音已保留在本页" }).waitFor();
+    await handsFreePage.getByRole("button", { name: "确认发布", exact: true }).click();
+    await handsFreePage.getByText(/还有一段保留的录音/).waitFor();
+    assert.equal(await client.activity.count({ where: { hostId: residentId } }), 1);
+    await handsFreePage.getByRole("button", { name: "删除这段录音" }).click();
+    await handsFreePage.evaluate(() => { (window as any).delayRecognition = true; (window as any).voiceReplies.unshift("中断保留测试"); });
+    await handsFreePage.mouse.move(startX, startY); await handsFreePage.mouse.down();
+    await handsFreePage.waitForTimeout(450);
+    await hold.dispatchEvent("pointercancel", { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0 });
+    await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await handsFreePage.waitForTimeout(400); await handsFreePage.mouse.up();
+    await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: false }); document.dispatchEvent(new Event("visibilitychange")); });
+    await handsFreePage.getByRole("button", { name: "确认发送这段录音" }).waitFor();
+    await handsFreePage.getByRole("button", { name: "删除这段录音" }).click();
+    await handsFreePage.evaluate(() => { (window as any).voiceReplies.unshift("后台保留测试"); });
+    await hold.focus(); await handsFreePage.keyboard.down("Space"); await handsFreePage.waitForTimeout(450);
+    await handsFreePage.keyboard.up("Space");
+    await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: true }); document.dispatchEvent(new Event("visibilitychange")); });
+    await handsFreePage.waitForTimeout(400);
+    await handsFreePage.evaluate(() => { Object.defineProperty(document, "hidden", { configurable: true, value: false }); document.dispatchEvent(new Event("visibilitychange")); (window as any).delayRecognition = false; });
+    await handsFreePage.getByRole("button", { name: "确认发送这段录音" }).waitFor();
+    await handsFreePage.getByRole("button", { name: "删除这段录音" }).click();
+    await sendVoice();
+    const publishDialog = handsFreePage.getByRole("dialog", { name: "确认发布邀约？" });
+    try { await publishDialog.waitFor({ timeout: 7000 }); }
+    catch (error) { console.error("Voice confirmation debug", await handsFreePage.evaluate(() => ({ text: document.body.innerText.slice(-2500), replies: (window as any).voiceReplies }))); throw error; }
+    assert.equal(await client.activity.count({ where: { hostId: residentId } }), 1);
+    await publishDialog.getByRole("button", { name: "确认发布", exact: true }).click();
     await handsFreePage.getByRole("heading", { name: "活动已发布", exact: true }).waitFor({ timeout: 15000 });
     assert.equal(await client.activity.count({ where: { hostId: residentId } }), 2);
     const heard = await handsFreePage.evaluate(() => (window as typeof window & { heard: string[] }).heard);
@@ -483,6 +526,11 @@ async function main() {
     const recorded = await browser.newContext({ viewport: { width: 393, height: 852 } });
     await recorded.addCookies([{ name: "meetpal_session", value: (await sessionFixture(client, residentId)).split("=")[1], domain: "127.0.0.1", path: "/api/v1" }]);
     await recorded.addInitScript({ content: `
+      const realTimeout = window.setTimeout.bind(window);
+      window.setTimeout = (handler, delay, ...args) => {
+        if (delay === 45000) { window.fireVoiceLimit = handler; return realTimeout(() => {}, delay); }
+        return realTimeout(handler, delay, ...args);
+      };
       Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
       class FixtureRecorder {
         static isTypeSupported() { return true; }
@@ -498,22 +546,51 @@ async function main() {
       const data = await response.json(); data.settings.aiInvitation.transcription = true;
       await route.fulfill({ response, json: data });
     });
-    let uploaded = false;
+    let uploads = 0;
     await recorded.route("**/api/v1/ai/transcription", async route => {
       const payload = route.request().postDataJSON();
-      uploaded = !!payload.audio && payload.mime.startsWith("audio/");
-      await route.fulfill({ json: { text: "想约大家打太极" } });
+      assert(payload.audio && payload.mime.startsWith("audio/"));
+      uploads++;
+      if (uploads === 1) await route.fulfill({ status: 503, json: { message: "模拟识别故障" } });
+      else await route.fulfill({ json: { text: "想约大家打太极" } });
     });
     const recordedPage = await recorded.newPage();
     await recordedPage.goto("http://127.0.0.1:4311/start/voice");
     const recordButton = recordedPage.getByRole("button", { name: "按住说话，松开发送" });
     await recordButton.focus(); await recordedPage.keyboard.down("Space");
     await recordedPage.waitForTimeout(450); await recordedPage.keyboard.up("Space");
+    await recordedPage.getByRole("heading", { name: "录音已保留在本页" }).waitFor();
+    assert.equal(uploads, 1);
+    assert.equal(await recordedPage.getByRole("button", { name: /^播放我的第/ }).count(), 0);
+    await recordedPage.getByRole("button", { name: "先存草稿", exact: true }).click();
+    const leaveDialog = recordedPage.getByRole("dialog", { name: "录音还未保存" });
+    await leaveDialog.waitFor();
+    await leaveDialog.getByRole("button", { name: "继续处理录音" }).click();
+    await recordedPage.getByRole("heading", { name: "录音已保留在本页" }).waitFor();
+    await recordedPage.getByRole("button", { name: "重试识别", exact: true }).click();
     await recordedPage.getByText("想约大家打太极", { exact: true }).waitFor();
-    assert(uploaded);
-    assert.equal(await recordedPage.getByRole("button", { name: "播放我的语音" }).count(), 1);
+    assert.equal(uploads, 2);
+    assert.equal(await recordedPage.getByRole("button", { name: /^播放我的第/ }).count(), 1);
+    await recordedPage.getByRole("heading", { name: "您想只约这一次，还是以后固定相聚？" }).waitFor();
+    await recordButton.focus(); await recordedPage.keyboard.down("Space");
+    await recordedPage.waitForTimeout(450);
+    await recordedPage.evaluate(() => (window as any).fireVoiceLimit());
+    await recordedPage.keyboard.up("Space");
+    await recordedPage.getByText("录音已暂停，请确认后再发送。", { exact: true }).waitFor();
+    assert.equal(uploads, 2, "录音到时不能自动上传或发送");
+    await recordedPage.getByRole("button", { name: "重试识别", exact: true }).click();
+    await recordedPage.waitForFunction(() => document.querySelectorAll('button[aria-label^="播放我的第"]').length === 2);
+    assert.equal(uploads, 3);
+    await recordedPage.getByRole("button", { name: "点击开始录音" }).waitFor({ state: "visible" });
+    await recordedPage.waitForFunction(() => !(document.querySelector('[aria-label="按住说话，松开发送"]') as HTMLButtonElement)?.disabled);
+    await recordedPage.evaluate(() => { Object.defineProperty(window, "MediaRecorder", { configurable: true, value: undefined }); });
+    for (let attempt = 0; attempt < 2; attempt++) {
+      await recordedPage.getByRole("button", { name: "点击开始录音" }).click();
+      await recordedPage.getByText("当前浏览器无法录音，请使用 HTTPS 或改用文字。", { exact: true }).waitFor();
+      assert.equal(await recordedPage.getByRole("dialog", { name: "正在录音" }).count(), 0);
+    }
     await recorded.close();
-    console.log("PASS 录音上传转写线路并呈现语音消息");
+    console.log("PASS 转写失败保留录音、重试及到时后确认再发送");
   } finally {
     await browser.close();
     await client.team.deleteMany({ where: { creatorId: residentId } });

@@ -14,7 +14,7 @@ import venues from './seed-venues.json';
 
 async function seed(){
  const replace=process.argv.includes('--replace'),check=process.argv.includes('--check');
- if(replace&&!['127.0.0.1','localhost','::1'].includes(databaseUrl().hostname))throw new Error('--replace is restricted to a local database.');
+ if(replace&&(process.env.MEETPAL_DEMO==='1'||!['127.0.0.1','localhost','::1'].includes(databaseUrl().hostname)))throw new Error('--replace is not allowed in demo mode and is restricted to a local database.');
  const source=createSeed(),cities=Object.keys(venues.cities),images=new Map<string,Buffer>();
  assert.equal(cities.length,8);assert.equal(new Set(seedUsers.map(u=>u.phone)).size,160);
  for(const file of imageFiles){const bytes=await readFile(resolve('seed-assets',file)),meta=await sharp(bytes).metadata();assert.equal(meta.format,'jpeg');assert(bytes.length<2*1024*1024);images.set(file,bytes);}
@@ -39,7 +39,8 @@ async function seed(){
   const adminHash=!existingAdmins?await hashPassword(password!):undefined;
   await client.mutationLock.upsert({where:{id:1},create:{id:1},update:{}});
   await client.$transaction(async tx=>{
-   await tx.$queryRaw`SELECT id FROM MutationLock WHERE id=1 FOR UPDATE`;
+   if(process.env.MEETPAL_DEMO==='1')await tx.$executeRaw`UPDATE MutationLock SET id=id WHERE id=1`;
+   else await tx.$queryRaw`SELECT id FROM MutationLock WHERE id=1 FOR UPDATE`;
    if(replace){
     const snapshot={version:1,at:new Date().toISOString(),user:await tx.user.findMany(),session:await tx.session.findMany(),activity:await tx.activity.findMany(),registration:await tx.registration.findMany(),team:await tx.team.findMany(),membership:await tx.membership.findMany(),proposal:await tx.proposal.findMany(),notice:await tx.notice.findMany(),feedback:await tx.feedback.findMany(),publication:await tx.publication.findMany(),invitationDraft:await tx.invitationDraft.findMany(),smsChallenge:await tx.smsChallenge.findMany(),coverImage:(await tx.coverImage.findMany()).map(x=>({...x,data:Buffer.from(x.data).toString('base64')})),voiceClip:(await tx.voiceClip.findMany()).map(x=>({...x,data:Buffer.from(x.data).toString('base64')}))};
     const folder=resolve('../../backups');await mkdir(folder,{recursive:true});const backup=resolve(folder,'before-hainan-seed-'+Date.now()+'.json');await writeFile(backup,JSON.stringify(snapshot));console.log('Backup: '+backup);
@@ -62,7 +63,7 @@ async function seed(){
     }
    }
    for(const n of source.notices)await tx.notice.upsert({where:{id:n.id},create:{id:n.id,userId:n.userId,data:json(n)},update:{}});
-  },{timeout:120000,maxWait:10000,isolationLevel:'ReadCommitted'});
+  },{timeout:120000,maxWait:10000,isolationLevel:process.env.MEETPAL_DEMO==='1'?'Serializable':'ReadCommitted'});
   console.log(JSON.stringify({replaced:replace,...report},null,2));
  }finally{await database.onModuleDestroy();}
 }

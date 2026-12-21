@@ -1,6 +1,7 @@
 import { ArrowRightOutlined, AudioOutlined } from "@ant-design/icons";
 import { PageTransition, AppLink } from "../components/transitions";
 import { useApp } from "../data/store";
+import { useEffect, useState } from "react";
 
 const invitations = [
   { href: "/start/activity", image: "/images/start-outing.webp", kind: "约一次", title: "发起一次活动", description: "选个日子，约大家一起做点事", examples: "散步 · 看展 · 一起出游", action: "发起活动", tone: "outing" },
@@ -9,13 +10,20 @@ const invitations = [
 
 export default function Start() {
   const db = useApp();
+  const [voiceSupport, setVoiceSupport] = useState<"unknown" | "available" | "unavailable">("unknown");
+  useEffect(() => {
+    const browser = window as Window & { SpeechRecognition?: unknown; webkitSpeechRecognition?: unknown };
+    const recording = !!navigator.mediaDevices?.getUserMedia && !!window.MediaRecorder;
+    const recognition = !!db.settings?.aiInvitation?.transcription || !!browser.SpeechRecognition || !!browser.webkitSpeechRecognition;
+    setVoiceSupport(recording && recognition ? "available" : "unavailable");
+  }, [db.settings?.aiInvitation?.transcription]);
   return <PageTransition>
     <div className="content-pad start-hub">
       <h1 className="form-title">约大家一起</h1>
       <p className="form-intro">想偶尔约一次，还是固定相聚？</p>
       {db.settings?.aiInvitation?.enabled && <section className="voice-start-panel">
-        <h2>跟老友帮说话，就能发邀约</h2>
-        <p>告诉我您的想法，缺什么我会继续问您。</p>
+        <h2>和老友帮一起填写邀约</h2>
+        <p>{voiceSupport === "unavailable" ? "设备检查发现浏览器可能无法录音识别，您仍可以用文字回答。" : "可按住说话或用文字回答；语音效果取决于设备和线路。"}</p>
         <AppLink className="btn" to="/start/voice"><AudioOutlined aria-hidden /> 开始语音对话</AppLink>
       </section>}
       <div className="start-invitations">

@@ -6,6 +6,7 @@ import { DatabaseService } from "./database.service";
 import { getAiAdminSettings, publicAiAvailability, saveAiAdminSettings } from "./ai-settings";
 import { intentSchema, invitationTurn, synthesizeSpeech, testAiLine, transcribeAudio } from "./ai-provider";
 import { Amap } from "./amap";
+import { demoSearch } from "./demo-places";
 import { regions, venue } from "./validation";
 import { json, locked } from "./repository";
 
@@ -40,8 +41,20 @@ export class AiController {
   @Post("ops/ai/test") async test(@Req() req: Request, @Body() body: unknown) {
     const user = (await actor(this.db.client, req, true))!;
     rateLimit(`ops-ai-test:${user.id}`, 12);
-    const { kind } = z.object({ kind: z.enum(["chat", "transcription", "speech"]) }).strict().parse(body);
-    return testAiLine(this.db.client, kind);
+    const { kind, version } = z.object({ kind: z.enum(["chat", "transcription", "speech"]), version: z.string().min(1).max(80).optional() }).strict().parse(body);
+    if (!version) throw new ConflictException("页面版本已过期，请刷新页面后测试线路。");
+    if ((await getAiAdminSettings(this.db.client))[kind].version !== version)
+      throw new ConflictException("线路配置已被更新，请重新加载后测试。");
+    let result;
+    try { result = await testAiLine(this.db.client, kind); }
+    catch (error) {
+      if ((await getAiAdminSettings(this.db.client))[kind].version !== version)
+        throw new ConflictException("测试期间线路配置已更新，请重新加载后测试。");
+      throw error;
+    }
+    if ((await getAiAdminSettings(this.db.client))[kind].version !== version)
+      throw new ConflictException("测试期间线路配置已更新，请重新加载后测试。");
+    return result;
   }
   @Get("me/voice-draft") async getDraft(@Req() req: Request) {
     const user = (await actor(this.db.client, req))!;
@@ -98,7 +111,9 @@ export class AiController {
   @Post("ai/invitation/places") async places(@Req() req: Request, @Body() body: unknown) {
     await this.resident(req, "places");
     const input = z.object({ keywords: z.string().trim().min(1).max(80), scope: regions }).strict().parse(body);
-    const result = await new Amap(this.db.client).search(input.keywords, input.scope, 1);
+    const result = process.env.MEETPAL_DEMO === "1"
+      ? demoSearch(input.keywords, input.scope, 1)
+      : await new Amap(this.db.client).search(input.keywords, input.scope, 1);
     return { data: result.data.slice(0, 5) };
   }
   @Post("ai/transcription") async transcribe(@Req() req: Request, @Body() body: unknown) {

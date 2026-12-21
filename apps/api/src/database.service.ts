@@ -8,6 +8,14 @@ export class DatabaseService implements OnModuleDestroy {
   readonly client: PrismaClient;
 
   constructor() {
+    if (process.env.MEETPAL_DEMO === "1") {
+      const url = process.env.MEETPAL_DEMO_DATABASE_URL;
+      if (!url?.startsWith("file:")) throw new Error("演示模式需要本地 SQLite 数据库地址。");
+      const { PrismaBetterSqlite3 } = require("@prisma/adapter-better-sqlite3") as typeof import("@prisma/adapter-better-sqlite3");
+      const { PrismaClient: SqliteClient } = require("./generated/sqlite/client") as typeof import("./generated/prisma/client");
+      this.client = new SqliteClient({ adapter: new PrismaBetterSqlite3({ url }) });
+      return;
+    }
     const url = databaseUrl();
     const adapter = new PrismaMariaDb({
       host: url.hostname,

@@ -382,10 +382,23 @@ async function main() {
         )
       ).status === 403,
     );
-    const trip = (await snapshot("", {city:"海口市"})).activities.find(a =>
+    let trip = (await snapshot("", {city:"海口市"})).activities.find(a =>
       a.allowDestination && a.placeLocation && a.destinationLocation &&
       distance(a.placeLocation,a.destinationLocation)>1000,
     );
+    if (!trip) {
+      // Historical sample trips can expire; create a scoped fixture instead of
+      // requiring developers to reset their existing database.
+      const fixture = draft("activity");
+      fixture.trip = true;
+      fixture.destination = "测试目的地";
+      fixture.destinationLocation = { id: "test-destination", name: "测试目的地", address: "海口测试目的地", city: "海口市", adcode: "460105", latitude: 20.05, longitude: 110.34, coordinateSystem: "gcj02" };
+      fixture.destinationRecognition = "入口集合";
+      fixture.allowDestination = true;
+      const id = await command(cookies[0], "publish", [fixture]);
+      entities.push(id);
+      trip = (await snapshot("", {city:"海口市"})).activities.find(a => a.id === id);
+    }
     assert(trip?.placeLocation && trip.destinationLocation, "Trip fixture with distinct endpoints");
     const origin = await snapshot("", {
         coordinates: { latitude: trip.placeLocation.latitude, longitude: trip.placeLocation.longitude },

@@ -1,0 +1,153 @@
+generator client {
+  provider = "prisma-client"
+  output = "../src/generated/sqlite"
+  moduleFormat = "cjs"
+  importFileExtension = ""
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id String @id
+  username String @unique
+  name String
+  passwordHash String?
+  phone String? @unique
+  avatar String?
+  isDemo Boolean @default(false)
+  authVersion Int @default(0)
+  role String @default("resident")
+  disabled Boolean @default(false)
+  createdAt DateTime @default(now())
+  drafts InvitationDraft[]
+  sessions Session[]
+  memberships Membership[]
+  registrations Registration[]
+}
+model Session {
+  token String @id
+  userId String
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  expiresAt DateTime
+  @@index([expiresAt])
+}
+
+model Team {
+  id String @id
+  creatorId String
+  data Json
+  hidden Boolean @default(false)
+  memberships Membership[]
+  proposals Proposal[]
+  createdAt DateTime @default(now())
+}
+model Membership {
+  teamId String
+  userId String
+  joinedAt DateTime
+  team Team @relation(fields:[teamId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@id([teamId,userId])
+}
+model Activity {
+  id String @id
+  hostId String
+  data Json
+  hidden Boolean @default(false)
+  registrations Registration[]
+  createdAt DateTime @default(now())
+}
+model Registration {
+  activityId String
+  userId String
+  meeting String
+  attendance String
+  activity Activity @relation(fields:[activityId], references:[id], onDelete:Cascade)
+  user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+  @@id([activityId,userId])
+}
+model Proposal {
+  id String @id
+  teamId String
+  team Team @relation(fields:[teamId], references:[id], onDelete:Cascade)
+  data Json
+  createdAt DateTime @default(now())
+}
+model Notice {
+  id String @id
+  userId String
+  data Json
+  createdAt DateTime @default(now())
+  @@index([userId])
+}
+model Feedback {
+  id String @id
+  userId String
+  activityId String
+  data Json
+  status String @default("pending")
+  response String?
+  createdAt DateTime @default(now())
+}
+model Publication {
+  requestHash String?
+  key String @id
+  entityId String
+}
+model Audit {
+  id String @id @default(uuid())
+  actorId String
+  action String
+  targetId String
+  detail Json
+  createdAt DateTime @default(now())
+}
+model MutationLock {
+  id Int @id
+}
+model SmsChallenge {
+  id String @id
+  phone String
+  purpose String
+  userId String?
+  scheme String
+  status String
+  attempts Int @default(0)
+  ticketHash String? @unique
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+  @@index([phone, createdAt])
+  @@index([expiresAt])
+}
+model SystemSetting {
+  key String @id
+  value Json
+  updatedAt DateTime @updatedAt
+}
+
+model InvitationDraft {
+ userId String
+ slot String
+ data Json
+ updatedAt DateTime @updatedAt
+ user User @relation(fields:[userId], references:[id], onDelete:Cascade)
+ @@id([userId,slot])
+}
+
+model CoverImage {
+  id String @id
+  ownerId String
+  data Bytes
+  createdAt DateTime @default(now())
+  @@index([ownerId])
+}
+model VoiceClip {
+  id String @id
+  ownerId String
+  mime String
+  data Bytes
+  createdAt DateTime @default(now())
+  @@index([ownerId])
+}

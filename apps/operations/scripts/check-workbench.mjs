@@ -28,7 +28,39 @@ try{
  await page.getByRole('button',{name:'暂停展示',exact:true}).click();await page.getByRole('dialog').getByLabel('处理原因').fill('自动化核验，使用拦截请求，不写入数据库');await page.getByRole('dialog').getByRole('button',{name:'确认并保存'}).click();await page.getByRole('button',{name:'恢复展示',exact:true}).waitFor();assert.equal(actions.length,1);assert.equal(actions[0].action,'visibility');
  await page.getByRole('menuitem',{name:/居民反馈/}).click();await page.getByRole('button',{name:'核对并回复',exact:true}).click();await page.getByRole('dialog').getByLabel('回复内容').fill('已核对，集合点信息已补充。');await page.getByRole('dialog').getByRole('button',{name:'确认并保存'}).click();await page.getByText('回复：已核对，集合点信息已补充。',{exact:true}).waitFor();assert.equal(actions.length,2);
  await page.getByRole('menuitem',{name:'居民账号',exact:true}).click();await page.getByRole('button',{name:'查看详情',exact:true}).first().click();await page.getByRole('dialog').waitFor();assert(await page.getByRole('dialog').isVisible());await page.keyboard.press('Escape');
+ const line={enabled:true,baseUrl:'https://example.test/v1',model:'test-model',voice:'',keyConfigured:true,version:'fixture-version'};
+ let aiSettings={chat:line,transcription:{...line,enabled:false},speech:{...line,enabled:false}}, patchCount=0, savedAi;
+ await context.route('**/api/v1/ops/ai/settings',async r=>{
+  if(r.request().method()==='PATCH'){
+   patchCount++;
+   if(patchCount===1){aiSettings={...aiSettings,chat:{...line,model:'server-model',version:'new-version'}};return r.fulfill({status:409,json:{message:'配置已更新'}});}
+   savedAi=r.request().postDataJSON();return r.fulfill({json:aiSettings});
+  }
+  return r.fulfill({json:aiSettings});
+ });
+ await context.route('**/api/v1/ops/ai/test',r=>r.fulfill({json:{ok:true}}));
  await page.getByRole('menuitem',{name:'系统配置',exact:true}).click();await page.getByLabel('应用名称').waitFor();
+ await page.getByRole('link',{name:'AI 线路配置'}).click();
+ const chat=page.locator('.ai-line-grid > .ant-card').first();
+ await chat.getByText('已启用，未测试',{exact:true}).waitFor();
+ await chat.getByRole('button',{name:'测试已保存线路'}).click();
+ await chat.getByText('测试通过',{exact:true}).waitFor();
+ await chat.getByLabel('模型名称').fill('new-model');
+ await chat.getByText('有未保存更改',{exact:true}).waitFor();
+ assert.equal(await chat.getByText('测试通过',{exact:true}).count(),0);
+ assert(await chat.getByRole('button',{name:'测试已保存线路'}).isDisabled());
+ await page.getByRole('button',{name:'保存 AI 线路配置'}).click();
+ await page.getByRole('button',{name:'查看最新配置'}).click();
+ const conflict=page.getByRole('region',{name:'核对线路配置冲突'});
+ await conflict.getByText(/server-model/).waitFor();
+ assert(await conflict.getByRole('button',{name:'确认核对并返回编辑'}).isDisabled());
+ await conflict.getByLabel('保留我的修改').check();
+ await conflict.getByRole('button',{name:'确认核对并返回编辑'}).click();
+ assert.equal(await chat.getByLabel('模型名称').inputValue(),'new-model');
+ await page.getByRole('button',{name:'保存 AI 线路配置'}).click();
+ await page.getByText('AI 线路配置已保存，可测试已启用的线路。').waitFor();
+ assert.equal(savedAi.versions.chat,'new-version');
+ assert.equal(savedAi.chat.model,'new-model');
  await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.getByRole('heading',{name:'管理员登录',exact:true}).waitFor();assert.equal(errors.length,0,errors.join('\n'));
  console.log('PASS real admin authentication/state, city/status filters, 10-row pagination, complete details/media, mocked moderation flow, resident drawer, lazy settings and logout. No business data/settings modified.');
 }finally{await browser.close();}
