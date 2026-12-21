@@ -16,13 +16,12 @@
 .voice-start-panel p { margin: 8px 0 14px; color: var(--muted); line-height: 1.5; }
 .voice-start-panel .btn { display: flex; align-items: center; justify-content: center; gap: 9px; }
 .voice-invite { padding-block: 18px; }
-.voice-invite-heading, .voice-invite-brand, .voice-invite-question-top {
+.voice-invite-brand, .voice-invite-question-top {
   display: flex;
   align-items: center;
   gap: 10px;
 }
-.voice-invite-heading, .voice-invite-question-top { justify-content: space-between; }
-.voice-invite-heading { margin-bottom: 18px; }
+.voice-invite-question-top { justify-content: space-between; }
 .voice-invite-brand { min-width: 0; }
 .voice-invite-brand .form-title { margin: 0; font-size: 1.35em; }
 .voice-invite-brand p { color: var(--muted); font-size: .9em; margin-top: 4px; }
@@ -168,7 +167,6 @@
 .voice-invite-success { text-align: center; padding-top: 42px; }
 .voice-invite-success > .anticon { font-size: 60px; color: #315e42; margin-bottom: 18px; }
 .voice-invite-success .btn { margin-top: 10px; }
-.large-text .voice-invite-heading { align-items: flex-start; flex-wrap: wrap; }
 .large-text .voice-invite-summary dl > div { grid-template-columns: 1fr; gap: 3px; }
 .large-text .voice-invite-question-top { flex-wrap: wrap; }
 .large-text .voice-invite-secondary { flex-wrap: wrap; }
@@ -1879,8 +1877,6 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 .voice-chat-shell .screen-content { background: #f4f0ea; }
 .voice-chat-shell #form-footer { padding-bottom: env(safe-area-inset-bottom); }
 .voice-chat-shell .wizard-actions { padding: 10px 14px; background: #eee9e2; }
-.voice-invite-heading { margin-bottom: 4px; }
-.voice-chat-page-title { color: var(--muted); font-size: .85em; font-weight: 500; }
 .voice-chat { padding-top: 8px; }
 .voice-composer { display: flex; align-items: center; gap: 9px; width: 100%; }
 .voice-composer-toggle { flex: 0 0 46px; width: 46px; height: 46px; border: 1.5px solid #75685c; border-radius: 50%; background: transparent; color: #4c4036; font-size: 22px; display: grid; place-items: center; }
@@ -1894,12 +1890,7 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 .voice-record-overlay { position: fixed; inset: 0; z-index: 1000; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 16px calc(145px + env(safe-area-inset-bottom)); background: rgba(24, 20, 18, .86); color: white; pointer-events: none; }
 .voice-record-wave { display: flex; align-items: center; justify-content: center; gap: 12px; width: min(220px, 70vw); min-height: 88px; border-radius: 20px; background: #4eb579; color: #123d25; font-size: 24px; font-weight: 700; }
 .voice-record-wave span { font-size: 18px; letter-spacing: -2px; white-space: nowrap; }
-.voice-record-wave.cancel { background: #dc695b; color: #40130e; }
-.voice-record-wave.text { background: #f4cb72; color: #49340e; }
 .voice-record-overlay p { margin: 16px 0 40px; font-size: 19px; font-weight: 700; }
-.voice-record-zones { display: flex; width: min(100%, 440px); gap: 12px; justify-content: space-between; }
-.voice-record-zones span { flex: 1; padding: 15px 8px; border-radius: 28px; background: #37322f; text-align: center; font-size: 15px; }
-.voice-record-zones .selected { background: #f3e9de; color: #302620; }
 .large-text .voice-chat-shell .voice-invite-mic { font-size: 22px; }
 .large-text .voice-composer-toggle { flex-basis: 50px; width: 50px; height: 50px; }
 
@@ -1921,26 +1912,13 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 }
 .voice-composer-label { font-size: 14px; line-height: 1.15; font-weight: 650; }
 .voice-composer-toggle:has(.voice-composer-label) { display: flex; flex-direction: column; gap: 2px; width: auto; min-width: 52px; height: auto; min-height: 52px; border: 0; border-radius: 10px; }
-.voice-draft-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.voice-draft-actions .btn { flex: 1 1 130px; width: auto; }
-.voice-draft-notice { padding: 12px; margin: 10px 0; border: 1px solid var(--control-border); border-radius: 12px; background: var(--paper); }
 .voice-record-countdown { font-size: 1rem; font-weight: 700; }
-.voice-pending { margin: 12px 0; padding: 16px; border: 1px solid var(--line); border-radius: 16px; background: #fff; }
-.voice-pending h2 { margin: 0 0 4px; color: var(--deep); font-size: 1.05em; }
-.voice-pending p { margin: 0 0 10px; line-height: 1.45; color: var(--muted); }
-.voice-pending audio { display: block; width: 100%; max-width: 100%; height: 46px; }
-.voice-pending-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-.voice-pending-actions .btn { flex: 1 1 120px; width: auto; min-width: 0; }
-.voice-pending-discard { min-height: 44px; margin-top: 6px; padding: 6px 0; background: transparent; color: var(--deep); text-decoration: underline; text-underline-offset: 3px; }
 
 /* Voice conversation: keep the message and the recording action in focus. */
 .voice-chat-shell .screen-content { background: #f1f3f1; }
 .voice-chat-shell .route-page { background: #f1f3f1; }
 .large-text .voice-chat-shell .voice-shell-title { font-size: 23px; }
 .voice-chat-shell .voice-invite { padding-top: 14px; padding-bottom: 24px; }
-.voice-chat-shell .voice-invite-heading { margin-bottom: 2px; }
-.voice-chat-shell .voice-draft-notice { border: 0; background: transparent; padding: 0; margin: 0 0 14px; color: #5a685d; font-size: .82em; }
-.voice-draft-notice summary, .voice-more summary { cursor: pointer; min-height: 36px; padding: 7px 0; }
 .voice-chat-shell .voice-chat { gap: 22px; padding: 8px 0 16px; }
 .voice-chat-shell .voice-chat-avatar { flex-basis: 38px; height: 38px; border-radius: 13px; background: #a9491d; font-size: .95em; }
 .voice-chat-shell .voice-chat-row.resident .voice-chat-avatar { background: #426b54; }
@@ -1948,9 +1926,15 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 .voice-chat-shell .voice-chat-name { color: #65716a; font-size: .75em; }
 .voice-chat-shell .voice-chat-bubble { display: inline-flex; align-items: center; gap: 9px; min-width: 112px; min-height: 46px; padding: 9px 15px; border: 1px solid #e1e7e1; border-radius: 5px 16px 16px 16px; background: #fff; color: #314d3c; font-size: .9em; }
 .voice-chat-shell .resident .voice-chat-bubble { border-radius: 16px 5px 16px 16px; background: #d9eddd; border-color: #c9dfce; }
+.voice-chat-shell .voice-message { max-width: 100%; align-items: flex-end; gap: 10px; font-weight: 500; }
+.voice-message-text { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; text-align: left; line-height: 1.55; }
+.voice-message-icon { flex: 0 0 auto; align-self: flex-end; padding-bottom: .2em; color: #55715d; font-size: .85em; }
+.voice-chat-shell .voice-message.pending { color: #627268; }
 .voice-chat-shell .voice-chat-transcript { padding: 10px 14px; border-radius: 5px 16px 16px 16px; background: #fff; color: #26372c; line-height: 1.55; }
 .voice-chat-shell .resident .voice-chat-transcript { border-radius: 16px 5px 16px 16px; background: #d9eddd; text-align: left; }
 .voice-chat-shell .voice-chat-transcript.pending { color: #627268; }
+.voice-retry { min-height: 36px; padding: 4px 2px; color: #375f48; background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+.voice-retry:disabled { opacity: .5; }
 .voice-thinking { display: flex; align-items: center; gap: 9px; color: #627268; font-size: .85em; }
 .voice-thinking span { display: flex; gap: 4px; padding: 10px 12px; border-radius: 14px; background: #fff; }
 .voice-thinking i { width: 5px; height: 5px; border-radius: 50%; background: #60806b; animation: voice-dot .8s ease-in-out infinite alternate; }
@@ -1958,9 +1942,6 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 .voice-thinking i:nth-child(3) { animation-delay: -.25s; }
 @keyframes voice-dot { from { opacity: .35; transform: translateY(0); } to { opacity: 1; transform: translateY(-3px); } }
 .voice-chat-shell .voice-invite-summary { border-color: #d8e2da; background: #fff; }
-.voice-playback-hint { margin: 6px 0 12px; color: #5a685d; font-size: .85em; }
-.voice-more { margin-top: 12px; color: #55655a; font-size: .88em; }
-.voice-more .voice-invite-extra { margin-top: 0; }
 .voice-chat-shell .wizard-actions { padding: 10px 14px; background: #e8ede9; border-top: 1px solid #d5ded7; }
 .voice-chat-shell .voice-invite-mic { min-height: 54px; border-color: #cad8cd; color: #263d2f; box-shadow: 0 2px 6px #263d2f0a; }
 .voice-record-overlay { justify-content: center; padding: 0 20px 60px; background: rgba(21, 35, 26, .84); }
@@ -1973,5 +1954,9 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 @keyframes voice-level { from { transform: scaleY(.45); } to { transform: scaleY(1.35); } }
 .voice-record-overlay p { margin: 18px 0 6px; }
 .voice-record-countdown { color: #dbe9df; }
-.voice-record-zones { position: absolute; bottom: calc(46px + env(safe-area-inset-bottom)); }
 @media (prefers-reduced-motion: reduce) { .voice-wave-bars i, .voice-thinking i { animation: none; } }
+
+/* 我的页面直接呈现常用记录和待处理提议，避免中间导航页。 */
+.me-section { margin-top: 28px; }
+.me-section > h2 { margin: 0 0 14px; }
+.me-section .teams-layout > .muted { margin-top: 0; }

@@ -1,7 +1,6 @@
 import { cycleLabel, dateLabel, timestamp, validDate, validInvitationTitle, validTime } from "@meetpal/domain";
 import type { Draft, InvitationIntent, InvitationPlaceOptions as PlaceOptions, InvitationPoint as Point, VoiceInvitation, Venue } from "@meetpal/domain";
 import { newDraftId } from "./id";
-import { isVenue, record } from "./draft-storage";
 
 export type { VoiceInvitation } from "@meetpal/domain";
 export type Question = {
@@ -10,78 +9,8 @@ export type Question = {
   point?: Point;
 };
 
-const storageKey = (identity: string) => `meetpal-voice-invitation:${identity || "guest"}`;
-const revisionKey = (identity: string) => `meetpal-voice-invitation-revision:${identity}`;
-export function readVoiceRevision(identity: string, draftId: string): string | null | undefined {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(revisionKey(identity)) || "null");
-    if (record(value) && value.id === draftId && (typeof value.updatedAt === "string" || value.updatedAt === null))
-      return value.updatedAt;
-  } catch {}
-}
-export function saveVoiceRevision(identity: string, draftId: string, updatedAt: string | null) {
-  localStorage.setItem(revisionKey(identity), JSON.stringify({ id: draftId, updatedAt }));
-}
 export function newVoiceInvitation(): VoiceInvitation {
   return { id: newDraftId(), intent: {}, lastReply: "", pendingReply: "" };
-}
-export function readVoiceInvitation(identity: string): VoiceInvitation | undefined {
-  try {
-    const value: unknown = JSON.parse(localStorage.getItem(storageKey(identity)) || "null");
-    if (!record(value) || typeof value.id !== "string" || !record(value.intent) ||
-      typeof value.lastReply !== "string" || typeof value.pendingReply !== "string" ||
-      (value.ambiguousTime !== undefined && (typeof value.ambiguousTime !== "string" || value.ambiguousTime.length > 30)) ||
-      !isVenue(value.place) || !isVenue(value.destination)) return;
-    const intent = value.intent;
-    for (const field of ["title", "description", "date", "time", "placeQuery", "capacity", "effort", "cost", "recognition", "duration", "destinationQuery", "arrival", "destinationRecognition"]) {
-      if (intent[field] !== undefined && typeof intent[field] !== "string") return;
-    }
-    for (const field of ["contactByPhone", "trip", "allowDestination"]) {
-      if (intent[field] !== undefined && typeof intent[field] !== "boolean") return;
-    }
-    if (intent.kind !== undefined && intent.kind !== "activity" && intent.kind !== "team") return;
-    if (intent.cycle !== undefined) {
-      const cycle = intent.cycle;
-      if (!record(cycle) || !["daily", "weekly", "monthly"].includes(String(cycle.kind)) ||
-        !["solar", "lunar"].includes(String(cycle.calendar)) || !Array.isArray(cycle.days) ||
-        cycle.days.length > 31 || !cycle.days.every(day => Number.isInteger(day) && day >= 0 && day <= 31)) return;
-    }
-    if (intent.accessibility !== undefined && (!Array.isArray(intent.accessibility) ||
-      !intent.accessibility.every(item => typeof item === "string"))) return;
-    if (value.options !== undefined) {
-      const options = value.options;
-      if (!record(options) || !["place", "destination"].includes(String(options.point)) ||
-        typeof options.query !== "string" || !Array.isArray(options.values) ||
-        options.values.length > 5 || !options.values.every(item => item !== undefined && isVenue(item))) return;
-    }
-    return value as VoiceInvitation;
-  } catch {}
-}
-export function pendingVoiceInvitations(identity: string) {
-  const prefix = storageKey(`pending:${identity}:`);
-  const items: { storage: string; draft: VoiceInvitation }[] = [];
-  try {
-    const legacy = readVoiceInvitation(`pending:${identity}`);
-    if (legacy) items.push({ storage: `pending:${identity}`, draft: legacy });
-    for (let index = 0; index < localStorage.length; index++) {
-      const key = localStorage.key(index);
-      if (!key?.startsWith(prefix)) continue;
-      const storage = key.slice("meetpal-voice-invitation:".length);
-      const draft = readVoiceInvitation(storage);
-      if (draft && !items.some(item => item.draft.id === draft.id)) items.push({ storage, draft });
-    }
-  } catch {}
-  return items;
-}
-export function saveVoiceInvitation(identity: string, session: VoiceInvitation) {
-  localStorage.setItem(storageKey(identity), JSON.stringify(session));
-}
-export function clearVoiceInvitation(identity: string, draftId?: string) {
-  try {
-    if (draftId && readVoiceInvitation(identity)?.id !== draftId) return;
-    localStorage.removeItem(storageKey(identity));
-    if (identity) localStorage.removeItem(revisionKey(identity));
-  } catch {}
 }
 
 function hasValidCycle(cycle: InvitationIntent["cycle"]) {
@@ -233,5 +162,4 @@ export function invitationDraft(session: VoiceInvitation): Draft {
 export function isPublishConfirmation(text: string) {
   return /^(?:好[的]?[，,。\s]*)?(?:我)?(?:确认发布|确认创建|同意发布|发布吧|发出去吧?|就这么发|就这样发|可以发布了?|创建吧|发吧)[。！!\s]*$/.test(text.trim());
 }
-export const isSaveRequest = (text: string) => /^(?:先)?(?:保存|存)(?:一下)?草稿[。！]?$/u.test(text.trim());
 export const isRepeatRequest = (text: string) => /^(?:请)?(?:再说一遍|再念一遍|重复一遍)[。！]?$/u.test(text.trim());

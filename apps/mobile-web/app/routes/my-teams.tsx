@@ -90,7 +90,7 @@ function ProposalCard({ proposal: p }: { proposal: Proposal }) {
     </section>
   );
 }
-export default function MyTeams() {
+export function MyTeamsContent({ embedded = false }: { embedded?: boolean }) {
   useEffect(() => {
     void apiRepository.refreshInBackground();
   }, []);
@@ -111,9 +111,8 @@ export default function MyTeams() {
           ),
       );
   return (
-    <PageTransition>
-      <div className="content-pad teams-layout">
-        <h1 className="sr-only">我的小队</h1>
+      <div className={embedded ? "teams-layout" : "content-pad teams-layout"}>
+        {!embedded && <h1 className="sr-only">我的小队</h1>}
         <p className="muted">按计划直接参加，不用每次报名。</p>
         {!db.identity ? (
           <Empty level={2} login title="登录后查看我的小队">
@@ -158,6 +157,9 @@ export default function MyTeams() {
           </Empty>
         )}
       </div>
-    </PageTransition>
   );
+}
+
+export default function MyTeams() {
+  return <PageTransition><MyTeamsContent /></PageTransition>;
 }

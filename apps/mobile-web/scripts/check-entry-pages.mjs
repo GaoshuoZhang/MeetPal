@@ -28,14 +28,17 @@ try{
  await page.getByRole('dialog').waitFor();await page.keyboard.press('Escape');
  assert(await page.getByRole('button',{name:'登录/注册',exact:true}).evaluate(el=>el===document.activeElement));
  snapshot={...original,identity:'entry-review',names:{...original.names,'entry-review':'林阿姨'},profile:{id:'entry-review',name:'林阿姨',avatar:'sun',phone:'13800138000',isDemo:true}};
- await go('/me');assert.match(await page.locator('.me-hub').innerText(),/已加入 0 个小队/);
- assert.match(await page.locator('.me-hub').innerText(),/已报名或发起 0 场活动/);
+ await go('/me');assert(await page.getByRole('heading',{name:'我的小队',exact:true}).isVisible());
+ assert(await page.getByRole('heading',{name:'活动记录',exact:true}).isVisible());
+ assert(await page.getByText('还没有加入小队').isVisible());
+ assert(await page.getByText(/还没有(参加|发起)活动/).isVisible());
+ assert.equal(await page.locator('a[href="/me/teams"], a[href="/me/records"]').count(),0);
  await page.screenshot({path:'artifacts/entry-pages/me.png'});
  assert.doesNotMatch(await page.locator('.me-hub').innerText(),/下次见面，在这里找回|编辑个人资料|消息与反馈|安排变化和反馈进展/);
  for(const target of ['.person-profile .profile-avatar','.person-profile h1']){
   await go('/me');await page.locator(target).click();await page.waitForURL('**/me/profile');
  }
- for(const [name,path] of [['我的小队','/me/teams'],['活动记录','/me/records'],['通知','/me/notices'],['编辑个人资料','/me/profile']]){
+ for(const [name,path] of [['通知','/me/notices'],['编辑个人资料','/me/profile']]){
   await go('/me');await page.getByRole('link',{name:new RegExp(name)}).click();await page.waitForURL('**'+path);
  }
  await go('/me');await page.getByRole('button',{name:'退出登录',exact:true}).click();await page.getByText('退出未完成，请重试。').waitFor();
@@ -54,5 +57,5 @@ try{
    await link.scrollIntoViewIfNeeded();assert(await link.isVisible());const b=await link.boundingBox();assert(b.height>=24);
   }
  }
- assert.deepEqual(errors,[]);console.log('PASS entry links, keyboard, guest login, zero counts, logout failure, narrow/large layouts; logout mocked');
+ assert.deepEqual(errors,[]);console.log('PASS entry links, inline teams and records, guest login, logout failure, narrow/large layouts; logout mocked');
 }finally{await browser.close();}
