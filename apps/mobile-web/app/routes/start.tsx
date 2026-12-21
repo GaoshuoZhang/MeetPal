@@ -1,7 +1,6 @@
 import { ArrowRightOutlined, AudioOutlined } from "@ant-design/icons";
 import { PageTransition, AppLink } from "../components/transitions";
 import { useApp } from "../data/store";
-import { requestVoiceInvitationStart } from "../data/ai-invitation";
 
 const invitations = [
   { href: "/start/activity", image: "/images/start-outing.webp", kind: "约一次", title: "发起一次活动", description: "选个日子，约大家一起做点事", examples: "散步 · 看展 · 一起出游", action: "发起活动", tone: "outing" },
@@ -17,10 +16,7 @@ export default function Start() {
       {db.settings?.aiInvitation?.enabled && <section className="voice-start-panel">
         <h2>跟老友帮说话，就能发邀约</h2>
         <p>告诉我您的想法，缺什么我会继续问您。</p>
-        <AppLink className="btn" to="/start/voice" onClick={event => {
-          if (event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey)
-            requestVoiceInvitationStart();
-        }}><AudioOutlined aria-hidden /> 开始语音对话</AppLink>
+        <AppLink className="btn" to="/start/voice"><AudioOutlined aria-hidden /> 开始语音对话</AppLink>
       </section>}
       <div className="start-invitations">
         {invitations.map(item => <AppLink key={item.href} className={`start-invitation start-${item.tone}`} to={item.href} aria-label={item.title}>

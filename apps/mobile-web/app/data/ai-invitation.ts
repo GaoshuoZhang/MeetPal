@@ -22,13 +22,6 @@ export function readVoiceRevision(identity: string, draftId: string): string | n
 export function saveVoiceRevision(identity: string, draftId: string, updatedAt: string | null) {
   localStorage.setItem(revisionKey(identity), JSON.stringify({ id: draftId, updatedAt }));
 }
-let openWithVoice = false;
-export function requestVoiceInvitationStart() { openWithVoice = true; }
-export function consumeVoiceInvitationStart() {
-  const requested = openWithVoice;
-  openWithVoice = false;
-  return requested;
-}
 export function newVoiceInvitation(): VoiceInvitation {
   return { id: newDraftId(), intent: {}, lastReply: "", pendingReply: "" };
 }

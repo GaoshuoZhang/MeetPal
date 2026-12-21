@@ -86,8 +86,8 @@ export class AiController {
   }
 
   private async resident(req: Request, operation: string) {
-    const user = await actor(this.db.client, req, false, false);
-    rateLimit(`ai-resident:${operation}:${user?.id || req.ip}`, user ? 60 : 20);
+    const user = (await actor(this.db.client, req))!;
+    rateLimit(`ai-resident:${operation}:${user.id}`, 60);
     if (!(await publicAiAvailability(this.db.client)).enabled)
       throw new ServiceUnavailableException("语音邀约暂未开通，请使用手动发起。");
   }

@@ -109,7 +109,9 @@ async function main() {
     assert(!JSON.stringify(publicSettings.data).includes(baseUrl));
     for (const kind of ["chat", "transcription", "speech"]) assert.equal((await call("/ops/ai/test", { kind })).status, 201);
     const invalid = await call("/ai/invitation/turn", { intent: {}, text: "无效输出", question: "测试" }, "POST", "");
-    assert.equal(invalid.status, 503);
+    assert.equal(invalid.status, 401);
+    for (const endpoint of ["/ai/invitation/places", "/ai/transcription", "/ai/speech"])
+      assert.equal((await call(endpoint, {}, "POST", "")).status, 401);
     console.log("PASS AI 线路鉴权、密钥加密和脱敏、三类线路测试及异常响应");
 
     const disabledVoice = { ...line, enabled: false, apiKey: "" };
@@ -207,18 +209,18 @@ async function main() {
     });
     assert.equal(remoteSave.status(), 200);
     await page.goto("http://127.0.0.1:4311/start/voice");
-    await page.getByText("一起打太极", { exact: true }).waitFor();
+    await page.getByText("一起打太极", { exact: true }).waitFor({ state: "attached" });
     await page.getByRole("button", { name: "先存草稿", exact: true }).click();
     await page.getByText(/账号草稿保存失败/).waitFor();
     const afterConflict = await (await context.request.get("http://127.0.0.1:4311/api/v1/me/voice-draft")).json();
     assert.equal(afterConflict.data.intent.title, "一起下棋");
     await page.getByRole("button", { name: "查看账号中的较新草稿", exact: true }).click();
-    await page.getByText("一起下棋", { exact: true }).waitFor();
+    await page.getByText("一起下棋", { exact: true }).waitFor({ state: "attached" });
     await page.reload();
     await page.getByRole("button", { name: "查看保留的本机原稿", exact: true }).click();
-    await page.getByText("一起打太极", { exact: true }).waitFor();
+    await page.getByText("一起打太极", { exact: true }).waitFor({ state: "attached" });
     await page.getByRole("button", { name: "查看账号中的较新草稿", exact: true }).click();
-    await page.getByText("一起下棋", { exact: true }).waitFor();
+    await page.getByText("一起下棋", { exact: true }).waitFor({ state: "attached" });
     const stalePublish = await context.request.post("http://127.0.0.1:4311/api/v1/teams", {
       headers: {
         "X-Meetpal-Request": "1",
@@ -263,7 +265,7 @@ async function main() {
     await question("您刚才说“八点半约大家散步”，是早上还是晚上呢？");
     await answer("上午");
     await question("您想在哪里集合呢？");
-    await page.getByText("08:30", { exact: true }).waitFor();
+    await page.getByText("08:30", { exact: true }).waitFor({ state: "attached" });
     await page.evaluate(id => localStorage.removeItem(`meetpal-voice-invitation:${id}`), residentId);
     await page.reload();
     await question("您想约大家一起做什么？");
@@ -274,7 +276,7 @@ async function main() {
     await answer("后天");
     await question("您刚才说“八点二十约大家散步”，是早上还是晚上呢？");
     await answer("上午");
-    await page.getByText("08:20", { exact: true }).waitFor();
+    await page.getByText("08:20", { exact: true }).waitFor({ state: "attached" });
     await page.evaluate(id => localStorage.removeItem(`meetpal-voice-invitation:${id}`), residentId);
     await page.reload();
     await question("您想约大家一起做什么？");
@@ -365,46 +367,19 @@ async function main() {
     const guestPage = await guestContext.newPage();
     guestPage.on("pageerror", error => errors.push(error.message));
     await guestPage.goto("http://127.0.0.1:4311/start");
-    const accountDraft = { id: randomUUID(), intent: { title: "原有下棋草稿" }, lastReply: "下棋", pendingReply: "" };
-    const earlierPending = { id: randomUUID(), intent: { title: "旧登录前草稿" }, lastReply: "聊天", pendingReply: "" };
-    await guestPage.evaluate(({ id, draft, earlier }) => {
-      localStorage.setItem(`meetpal-voice-invitation:${id}`, JSON.stringify(draft));
-      localStorage.setItem(`meetpal-voice-invitation:pending:${id}:${earlier.id}`, JSON.stringify(earlier));
-    }, { id: residentId, draft: accountDraft, earlier: earlierPending });
     await guestPage.goto("http://127.0.0.1:4311/start/voice");
-    await guestPage.getByRole("button", { name: "用文字回答", exact: true }).click();
-    await guestPage.getByLabel("您想说的话").fill("后天早上八点在万绿园东门约六个人散步，免费，轻松，我穿白色上衣");
-    await guestPage.getByRole("button", { name: "发送这句话", exact: true }).click();
-    await guestPage.getByRole("button", { name: /万绿园东门/ }).click();
-    await guestPage.getByRole("button", { name: "确认发布", exact: true }).click();
-    await guestContext.route("**/api/v1/activities", route => route.fulfill({ status: 503, json: { message: "模拟发布失败" } }), { times: 1 });
-    await guestPage.getByRole("dialog").getByRole("button", { name: /AI邀约验证居民/ }).click();
-    await guestPage.getByText("模拟发布失败", { exact: true }).waitFor();
-    await guestPage.reload();
-    await guestPage.getByRole("dialog").getByRole("button", { name: /一起散步/ }).click();
-    await guestPage.getByRole("button", { name: "确认发布", exact: true }).click();
-    await guestPage.getByRole("heading", { name: "活动已发布", exact: true }).waitFor();
-    const preserved = await guestPage.evaluate(id => JSON.parse(localStorage.getItem(`meetpal-voice-invitation:${id}`) || "null"), residentId);
-    assert.deepEqual(preserved, accountDraft);
-    const preservedPending = await guestPage.evaluate(({ id, draftId }) =>
-      JSON.parse(localStorage.getItem(`meetpal-voice-invitation:pending:${id}:${draftId}`) || "null"),
-    { id: residentId, draftId: earlierPending.id });
-    assert.deepEqual(preservedPending, earlierPending);
-    await guestPage.goto("http://127.0.0.1:4311/start/voice");
-    await guestPage.getByRole("dialog").getByRole("button", { name: "继续登录前草稿", exact: true }).click();
+    await guestPage.getByRole("heading", { name: "登录后使用语音邀约", exact: true }).waitFor();
+    assert.equal(await guestPage.getByRole("button", { name: "开启语音对话" }).count(), 0);
+    await guestPage.getByRole("button", { name: /AI邀约验证居民/ }).click();
+    await guestPage.getByRole("heading", { name: "您想约大家一起做什么？", exact: true }).waitFor();
     await guestPage.getByRole("button", { name: "重新开始", exact: true }).click();
-    await guestPage.getByRole("dialog").getByRole("button", { name: "重新开始", exact: true }).click();
-    await guestPage.getByRole("button", { name: "用文字回答", exact: true }).click();
-    await guestPage.getByLabel("您想说的话").fill("后天早上八点在万绿园东门约六个人散步，免费，轻松，我穿白色上衣");
-    await guestPage.getByRole("button", { name: "发送这句话", exact: true }).click();
-    await guestPage.getByRole("button", { name: /万绿园东门/ }).click();
-    await guestPage.getByRole("button", { name: "确认发布", exact: true }).click();
-    await guestPage.getByRole("heading", { name: "活动已发布", exact: true }).waitFor();
-    const remainingPending = await guestPage.evaluate(id =>
-      Object.keys(localStorage).filter(key => key.startsWith(`meetpal-voice-invitation:pending:${id}`)), residentId);
-    assert.deepEqual(remainingPending, []);
+    const dialog = guestPage.getByRole("dialog");
+    const rects = await dialog.locator(".voice-modal-actions .btn").evaluateAll(buttons => buttons.map(button => {
+      const { top, bottom } = button.getBoundingClientRect(); return { top, bottom };
+    }));
+    assert(rects[1].top - rects[0].bottom >= 8, "弹窗按钮之间应有间距");
     await guestContext.close();
-    console.log("PASS 游客登录发布后保留账号原有本地草稿");
+    console.log("PASS 游客登录拦截及语音弹窗按钮间距");
     // Simulate the browser's recognition and synthesis callbacks, while still
     // using the real chat API, draft state, validation and publication API.
     const handsFree = await browser.newContext({ viewport: { width: 393, height: 852 } });
@@ -416,19 +391,30 @@ async function main() {
         cancel() {},
         speak(utterance) {
           window.heard.push(utterance.text);
-          setTimeout(() => utterance.onend?.(), 30);
+          setTimeout(() => { utterance.onstart?.(); utterance.onend?.(); }, 30);
         }
       } });
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => { if (window.delayMic) await new Promise(resolve => setTimeout(resolve, 600)); return { getTracks: () => [{ stop() {} }] }; } } });
+      class FixtureRecorder {
+        static isTypeSupported() { return true; }
+        state = "inactive";
+        constructor(stream, options) { this.mimeType = options.mimeType; }
+        start() { this.state = "recording"; }
+        stop() {
+          this.state = "inactive";
+          this.ondataavailable?.({ data: new Blob(["voice recording"], { type: this.mimeType }) });
+          this.onstop?.();
+        }
+      }
+      window.MediaRecorder = FixtureRecorder;
       function FixtureRecognition() {}
-      FixtureRecognition.prototype.start = function () {
-        this.timer = setTimeout(() => {
-          const transcript = window.voiceReplies.shift();
-          if (transcript) this.onresult?.({ results: [[{ transcript }]] });
-          this.onend?.();
-        }, 70);
+      FixtureRecognition.prototype.start = function () {};
+      FixtureRecognition.prototype.abort = function () {};
+      FixtureRecognition.prototype.stop = function () {
+        const transcript = window.voiceReplies.shift();
+        if (transcript) this.onresult?.({ results: [[{ transcript }]] });
+        this.onend?.();
       };
-      FixtureRecognition.prototype.abort = function () { clearTimeout(this.timer); };
-      FixtureRecognition.prototype.stop = FixtureRecognition.prototype.abort;
       for (const property of ["SpeechRecognition", "webkitSpeechRecognition"]) {
         Object.defineProperty(window, property, { configurable: true, writable: true, value: FixtureRecognition });
       }
@@ -440,18 +426,94 @@ async function main() {
     handsFreePage.on("pageerror", error => errors.push(error.message));
     await handsFreePage.goto("http://127.0.0.1:4311/start");
     await handsFreePage.getByRole("link", { name: /开始语音对话/ }).click();
-    try {
-      await handsFreePage.getByRole("heading", { name: "活动已发布", exact: true }).waitFor({ timeout: 15000 });
-    } catch (error) {
-      console.error("Hands-free state", await handsFreePage.evaluate(() => ({ heard: (window as any).heard, replies: (window as any).voiceReplies, page: document.body.innerText.slice(0, 1200) })));
-      throw error;
+    const hold = handsFreePage.getByRole("button", { name: "按住说话，松开发送" });
+    async function sendVoice() {
+      await hold.focus();
+      await handsFreePage.keyboard.down("Space");
+      await handsFreePage.waitForTimeout(450);
+      await handsFreePage.keyboard.up("Space");
     }
-    assert.equal(await client.activity.count({ where: { hostId: residentId } }), 4);
+    await handsFreePage.evaluate(() => { (window as any).delayMic = true; });
+    await hold.focus();
+    await handsFreePage.keyboard.down("Space");
+    await handsFreePage.waitForTimeout(100);
+    await handsFreePage.keyboard.up("Space");
+    await handsFreePage.getByText("麦克风刚准备好，请再次按住说话。", { exact: true }).waitFor();
+    assert.equal(await handsFreePage.getByRole("button", { name: "播放我的语音" }).count(), 0);
+    await handsFreePage.evaluate(() => { (window as any).delayMic = false; });
+    const bounds = await hold.boundingBox();
+    assert(bounds);
+    const startX = bounds.x + bounds.width / 2, startY = bounds.y + bounds.height / 2;
+    await handsFreePage.mouse.move(startX, startY);
+    await handsFreePage.mouse.down(); await handsFreePage.waitForTimeout(450);
+    await handsFreePage.screenshot({ path: resolve(artifact, "voice-record-overlay.png") });
+    await handsFreePage.mouse.move(10, startY - 90);
+    await handsFreePage.getByText("松开取消", { exact: true }).waitFor();
+    await handsFreePage.mouse.up();
+    assert.equal(await handsFreePage.getByRole("button", { name: "播放我的语音" }).count(), 0);
+    await handsFreePage.mouse.move(startX, startY);
+    await handsFreePage.mouse.down(); await handsFreePage.waitForTimeout(450);
+    await handsFreePage.mouse.move(390, startY - 90);
+    await handsFreePage.getByText("松开转文字", { exact: true }).waitFor();
+    await handsFreePage.mouse.up();
+    await handsFreePage.getByLabel("您想说的话").waitFor();
+    assert((await handsFreePage.getByLabel("您想说的话").inputValue()).includes("后天"));
+    assert.equal(await handsFreePage.getByRole("button", { name: "播放我的语音" }).count(), 0);
+    await handsFreePage.evaluate(() => (window as any).voiceReplies.unshift("后天早上八点在万绿园东门约六个人散步，免费，轻松，我穿白色上衣"));
+    await handsFreePage.getByRole("button", { name: "切换语音输入" }).click();
+    await handsFreePage.mouse.move(startX, startY);
+    await handsFreePage.mouse.down();
+    await handsFreePage.waitForTimeout(450);
+    await handsFreePage.mouse.up();
+    await handsFreePage.getByRole("button", { name: /万绿园东门/ }).waitFor();
+    await handsFreePage.screenshot({ path: resolve(artifact, "voice-chat.png") });
+    await sendVoice();
+    await handsFreePage.getByRole("heading", { name: "信息都齐了，准备发布。" }).waitFor();
+    assert.equal(await handsFreePage.getByRole("button", { name: "播放我的语音" }).count(), 2);
+    await handsFreePage.getByRole("button", { name: "播放老友帮的语音" }).last().click();
+    await handsFreePage.waitForTimeout(100);
+    await sendVoice();
+    await handsFreePage.getByRole("heading", { name: "活动已发布", exact: true }).waitFor({ timeout: 15000 });
+    assert.equal(await client.activity.count({ where: { hostId: residentId } }), 2);
     const heard = await handsFreePage.evaluate(() => (window as typeof window & { heard: string[] }).heard);
-    assert(heard.length >= 3 && heard.some(text => text.includes("确认发布")));
+    assert(heard.length >= 1);
     assert.deepEqual(errors, []);
-    console.log("PASS 仅点击一次语音入口，模拟浏览器连续识别和播报自动推进至真实发布");
+    console.log("PASS 按住录音、松开发送、录音回放与系统语音，模拟浏览器至真实发布");
     await handsFree.close();
+    const recorded = await browser.newContext({ viewport: { width: 393, height: 852 } });
+    await recorded.addCookies([{ name: "meetpal_session", value: (await sessionFixture(client, residentId)).split("=")[1], domain: "127.0.0.1", path: "/api/v1" }]);
+    await recorded.addInitScript({ content: `
+      Object.defineProperty(navigator, "mediaDevices", { configurable: true, value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) } });
+      class FixtureRecorder {
+        static isTypeSupported() { return true; }
+        state = "inactive";
+        constructor(stream, options) { this.mimeType = options.mimeType; }
+        start() { this.state = "recording"; }
+        stop() { this.state = "inactive"; this.ondataavailable?.({ data: new Blob(["voice"], { type: this.mimeType }) }); this.onstop?.(); }
+      }
+      window.MediaRecorder = FixtureRecorder;
+    ` });
+    await recorded.route("**/api/v1/snapshot", async route => {
+      const response = await route.fetch();
+      const data = await response.json(); data.settings.aiInvitation.transcription = true;
+      await route.fulfill({ response, json: data });
+    });
+    let uploaded = false;
+    await recorded.route("**/api/v1/ai/transcription", async route => {
+      const payload = route.request().postDataJSON();
+      uploaded = !!payload.audio && payload.mime.startsWith("audio/");
+      await route.fulfill({ json: { text: "想约大家打太极" } });
+    });
+    const recordedPage = await recorded.newPage();
+    await recordedPage.goto("http://127.0.0.1:4311/start/voice");
+    const recordButton = recordedPage.getByRole("button", { name: "按住说话，松开发送" });
+    await recordButton.focus(); await recordedPage.keyboard.down("Space");
+    await recordedPage.waitForTimeout(450); await recordedPage.keyboard.up("Space");
+    await recordedPage.getByText("想约大家打太极", { exact: true }).waitFor();
+    assert(uploaded);
+    assert.equal(await recordedPage.getByRole("button", { name: "播放我的语音" }).count(), 1);
+    await recorded.close();
+    console.log("PASS 录音上传转写线路并呈现语音消息");
   } finally {
     await browser.close();
     await client.team.deleteMany({ where: { creatorId: residentId } });

@@ -62,6 +62,7 @@ export default function Shell() {
   );
   const home = location.pathname === "/",
     top = ["/", "/start", "/me"].includes(location.pathname);
+  const voiceChat = location.pathname === "/start/voice";
   useEffect(() => { if (["/", "/me"].includes(location.pathname)) void apiRepository.refreshInBackground(); }, [location.pathname]);
   const composing =
     /^\/start\/(team|activity)$/.test(location.pathname) ||
@@ -108,7 +109,7 @@ export default function Shell() {
     });
   }
   return (
-    <div className="app">
+    <div className={`app${voiceChat ? " voice-chat-shell" : ""}`}>
       <a className="skip-link" href="#page-content">
         跳到主要内容
       </a>
@@ -139,6 +140,7 @@ export default function Shell() {
             </span>
           </button>
         )}
+        {voiceChat && <span className="voice-shell-title">老友帮</span>}
         <HeaderControls hideCity />
       </header>
       <main
@@ -178,7 +180,7 @@ export default function Shell() {
         <NavigationMotion><Outlet /></NavigationMotion>
       </main>
       <div id="form-footer" />
-      <nav
+      {!voiceChat && <nav
         className="tabbar"
         aria-label="主要导航"
         style={{ viewTransitionName: "app-nav" }}
@@ -213,7 +215,7 @@ export default function Shell() {
             {label}
           </Link>
         ))}
-      </nav>
+      </nav>}
     </div>
   );
 }
