@@ -358,7 +358,7 @@ async function main() {
     await guestContext.route("**/api/v1/snapshot", async route => {
       const response = await route.fetch();
       const snapshot = await response.json();
-      snapshot.settings.demoAccounts = [{ id: residentId, name: "AI邀约验证居民" }];
+      snapshot.settings.demoAccounts = [{ id: residentId, name: "AI邀约验证居民" }, { id: "layout-demo", name: "演示居民" }];
       snapshot.settings.demoLoginEnabled = true;
       await route.fulfill({ response, json: snapshot });
     });
@@ -372,6 +372,22 @@ async function main() {
     await guestPage.goto("http://127.0.0.1:4311/start/voice");
     await guestPage.getByRole("heading", { name: "登录后使用语音邀约", exact: true }).waitFor();
     assert.equal(await guestPage.getByRole("button", { name: "开启语音对话" }).count(), 0);
+    for (const width of [320, 393]) {
+      await guestPage.setViewportSize({ width, height: 852 });
+      for (const large of [false, true]) {
+        if (large) await guestPage.getByRole("button", { name: "使用大字号", exact: true }).click();
+        const demos = guestPage.locator(".demo-logins .btn");
+        await demos.nth(1).waitFor();
+        const demoBoxes = await demos.evaluateAll(buttons => buttons.map(button => {
+          const { top, right, bottom, left } = button.getBoundingClientRect(); return { top, right, bottom, left };
+        }));
+        const back = await guestPage.getByRole("link", { name: "返回发起", exact: true }).boundingBox();
+        assert(back);
+        assert(back.y - Math.max(...demoBoxes.map(box => box.bottom)) >= 12, `登录页演示账号与返回按钮应有间距：${width}px，大字=${large}`);
+        assert(demoBoxes[1].left - demoBoxes[0].right >= 8 || demoBoxes[1].top - demoBoxes[0].bottom >= 8, "演示账号之间应有间距");
+        if (large) await guestPage.getByRole("button", { name: "使用标准字号", exact: true }).click();
+      }
+    }
     await guestPage.getByRole("button", { name: /AI邀约验证居民/ }).click();
     await guestPage.getByRole("heading", { name: "您想约大家一起做什么？", exact: true }).waitFor();
     await guestPage.getByRole("button", { name: "重新开始", exact: true }).click();
@@ -381,7 +397,7 @@ async function main() {
     }));
     assert(rects[1].top - rects[0].bottom >= 8, "弹窗按钮之间应有间距");
     await guestContext.close();
-    console.log("PASS 游客登录拦截及语音弹窗按钮间距");
+    console.log("PASS 游客登录拦截、登录页及语音弹窗按钮间距");
     // Simulate the browser's recognition and synthesis callbacks, while still
     // using the real chat API, draft state, validation and publication API.
     const handsFree = await browser.newContext({ viewport: { width: 393, height: 852 } });

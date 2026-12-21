@@ -492,7 +492,7 @@ export default function VoiceInvitationPage() {
     <h1 className="form-title">登录后使用语音邀约</h1>
     <p className="form-intro">登录后，就可以和老友帮对话发起邀约。</p>
     <LoginForm done={() => {}} />
-    <AppLink className="btn secondary" to="/start">返回发起</AppLink>
+    <AppLink className="btn secondary voice-login-back" to="/start">返回发起</AppLink>
   </section></PageTransition>;
   if (!availability.enabled) return <PageTransition><section className="content-pad">
     <h1 className="form-title">语音邀约暂未开通</h1>

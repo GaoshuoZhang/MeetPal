@@ -117,6 +117,7 @@
 }
 .voice-invite-extra { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; margin-top: 12px; }
 .voice-invite-actions { min-width: 0; width: 100%; display: grid; gap: 8px; }
+.voice-login-back { margin-top: 16px; }
 .voice-modal-actions { display: grid; gap: 10px; margin-top: 16px; }
 .voice-chat { display: grid; gap: 20px; padding: 12px 0 20px; }
 .voice-chat-row { display: flex; align-items: flex-start; gap: 10px; }
