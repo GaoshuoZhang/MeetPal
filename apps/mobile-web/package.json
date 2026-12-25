@@ -7,7 +7,7 @@
     "build": "react-router build",
     "preview": "node scripts/preview.mjs",
     "typecheck": "react-router typegen && tsc --noEmit",
-    "test": "tsx --test app/data/domain.test.ts app/data/location.test.ts app/data/id.test.ts app/data/draft-storage.test.ts app/data/ai-invitation.test.ts",
+    "test": "tsx --test app/data/domain.test.ts app/data/location.test.ts app/data/id.test.ts app/data/draft-storage.test.ts app/data/ai-invitation.test.ts app/data/voice-greetings.test.ts",
     "test:map-wizard:live": "node scripts/check-map-wizard.mjs",
     "test:e2e": "node scripts/verify.mjs",
     "test:message-ui": "tsx scripts/check-message-ui.ts",

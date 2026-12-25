@@ -339,7 +339,11 @@ a {
   flex-wrap: wrap;
 }
 .large-text .discovery-title-row .discovery-title {
-  flex-basis: 100%;
+  flex: 1 1 auto;
+  min-width: min(100%, max-content);
+  font-size: 30px;
+  line-height: 1.35;
+  text-wrap: pretty;
 }
 .large-text .discovery-title-row .sort-toggle {
   margin-left: auto;
@@ -1198,6 +1202,8 @@ dialog.modal {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+.large-text .region-scope { grid-template-columns: minmax(0, 1fr); }
+.large-text .region-select select.region-select-value { font-size: 22px; }
 .region-select > .anticon {
   position: absolute;
   right: 8px;
@@ -1494,10 +1500,24 @@ fieldset.cycle-dates[aria-invalid="true"], fieldset.cycle-dates:focus { outline:
   .meeting-top { grid-template-columns: minmax(0,1fr) 80px; gap: 10px; }
   .feed-cover-row { grid-template-columns: minmax(0,1fr) 64px; gap: 8px; }
 }
-/* Keep the enlarged time intact; move the cover to its own row when needed. */
-.large-text .meeting-top { display: flex; flex-wrap: wrap; gap: 16px; }
-.large-text .meeting-top > div { flex: 1 1 7rem; }
-.large-text .meeting-top > .detail-cover-button { flex: 0 0 116px; margin-inline-start: auto; }
+/* Keep the date readable above the time and its supporting cover. */
+.large-text .meeting-top { display: grid; grid-template-columns: minmax(0, 1fr) 80px; align-items: center; gap: 6px 12px; }
+.large-text .meeting-top > div { display: contents; }
+.large-text .meeting-top .meet-date { grid-column: 1 / -1; min-width: 0; overflow-wrap: anywhere; }
+.large-text .invitation-detail .meeting-top .meet-time { grid-column: 1; min-width: 0; font-size: clamp(40px, 11vw, 48px); line-height: 1.2; margin: 0; }
+.large-text .meeting-top > .detail-cover-button { grid-column: 2; width: 80px; min-height: 60px; margin: 0; }
+/* Activity details keep the date and time prominent, with a full-width cover below. */
+.large-text .activity-detail .meeting-top { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+.large-text .activity-detail .meeting-top .meet-date,
+.large-text .activity-detail .meeting-top .meet-time,
+.large-text .activity-detail .meeting-top > .detail-cover-button { grid-column: 1; }
+.large-text .activity-detail .meeting-top .meet-time { font-size: clamp(56px, 16vw, 72px); }
+.large-text .activity-detail .meeting-top .meet-date { font-size: 36px; line-height: 1.35; }
+.large-text .activity-detail .meeting-top > .detail-cover-button { width: 100%; height: clamp(100px, 30vw, 140px); aspect-ratio: auto; }
+/* Large type uses a consistent heading scale while keeping schedule details prominent. */
+.large-text .form-title, .large-text .person h1 { font-size: 34px; line-height: 1.3; overflow-wrap: anywhere; }
+.large-text .invitation-detail .detail-title { font-size: 36px; line-height: 1.35; }
+.large-text .date-invitation .card-title { font-size: 32px; line-height: 1.35; }
 dialog.cover-viewer { position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; border-radius: 0; background: transparent; box-shadow: none; outline: none; overflow: hidden; touch-action: none; overscroll-behavior: contain; }
 dialog.cover-viewer[open] { display: grid; place-items: center; }
 dialog.cover-viewer::backdrop { background: rgb(0 0 0 / .88); }
@@ -1660,6 +1680,15 @@ dialog.cover-viewer::backdrop { background: rgb(0 0 0 / .88); }
 .start-card-arrow { flex: 0 0 auto; color: var(--brand); font-size: 1.1rem; }
 .start-invitation:focus-visible { outline: 3px solid var(--deep); outline-offset: 3px; }
 .start-invitation:active { background: var(--pale); }
+/* Fill the available area on normal-height phones while preserving text space. */
+@media (min-height: 621px) {
+  html:not(.large-text) .route-page:has(.start-hub) { height: 100%; display: flex; flex-direction: column; }
+  html:not(.large-text) .start-hub { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  html:not(.large-text) .start-invitations { flex: 1; min-height: 0; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  html:not(.large-text) .start-invitation { display: flex; flex-direction: column; min-height: 0; }
+  html:not(.large-text) .start-scene { flex: 1 1 0; height: 0; min-height: 30px; width: 100%; }
+  html:not(.large-text) .start-invitation-body { flex: 0 0 auto; }
+}
 @media (hover: hover) { .start-invitation:hover { background: #fffaf3; } }
 @media (max-height: 620px) and (max-width: 480px) {
   html:not(.large-text) .start-invitation { display: grid; grid-template-columns: 68px minmax(0, 1fr); }
@@ -1674,6 +1703,15 @@ dialog.cover-viewer::backdrop { background: rgb(0 0 0 / .88); }
   .large-text .start-invitation h2 { font-size: 22px; line-height: 1.3; }
   .large-text .start-description { font-size: 18px; line-height: 1.35; }
   .large-text .start-card-arrow { font-size: 22px; }
+}
+/* Match the standard full-height cards when the screen can fit them. */
+@media (min-height: 621px) {
+  .large-text .route-page:has(.start-hub) { height: 100%; display: flex; flex-direction: column; }
+  .large-text .start-hub { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  .large-text .start-invitations { flex: 1; min-height: 0; grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .large-text .start-invitation { display: flex; flex-direction: column; min-height: 0; }
+  .large-text .start-scene { width: 100%; height: 0; min-height: 30px; flex: 1 1 0; }
+  .large-text .start-invitation-body { flex: 0 0 auto; }
 }
 
 .discovery-date-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 2px 12px; margin-bottom: 6px; }
@@ -1894,7 +1932,8 @@ html:active-view-transition-type(invitation-open)::view-transition-new(app-actio
 
 .voice-composer-label { font-size: 14px; line-height: 1.15; font-weight: 650; }
 .large-text .voice-composer-label { font-size: 18px; }
-.voice-composer-toggle:has(.voice-composer-label) { display: flex; flex-direction: column; gap: 2px; width: auto; min-width: 52px; height: auto; min-height: 52px; border: 0; border-radius: 10px; }
+.voice-composer-toggle:has(.voice-composer-label) { display: flex; flex-direction: column; align-items: center; justify-content: center; align-self: center; gap: 2px; width: auto; min-width: 52px; height: auto; min-height: 52px; margin: 0; padding: 0; border: 0; border-radius: 10px; }
+.voice-chat-shell .voice-invite-mic { align-self: center; margin: 0; }
 .large-text .voice-composer-toggle { flex-basis: 56px; min-width: 56px; }
 .voice-record-countdown { font-size: 1rem; font-weight: 700; }
 

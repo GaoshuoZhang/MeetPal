@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { mockLocationServices } from './location-fixture.mjs';
 const browser=await chromium.launch({channel:'chrome',headless:true});
 const context=await browser.newContext({viewport:{width:393,height:852},reducedMotion:'reduce'});
-const page=await context.newPage(),base='http://127.0.0.1:4311';
+const page=await context.newPage(),base=process.env.MEETPAL_TEST_BASE || 'http://127.0.0.1:4311';
 await mockLocationServices(context,{ipCity:'海口市'});
 const original=await (await context.request.post(base+'/api/v1/snapshot',{data:{city:'海口市'},headers:{'X-Meetpal-Request':'1'}})).json();
 let snapshot=structuredClone(original);
@@ -79,10 +79,20 @@ try{
    await link.scrollIntoViewIfNeeded();assert(await link.isVisible());const b=await link.boundingBox();assert(b.height>=24);
   }
  }
- for(const [width,height] of [[320,568],[360,640],[393,700]])for(const large of [false,true]){
+ for(const [width,height] of [[320,568],[320,640],[360,640],[393,700]])for(const large of [false,true]){
   await page.setViewportSize({width,height});await go('/start');
   await page.evaluate(on=>document.documentElement.classList.toggle('large-text',on),large);
   assert(await page.locator('.screen-content').evaluate(el=>el.scrollHeight<=el.clientHeight+1), `发起页应完整显示: ${width}x${height} large=${large}`);
+  for(const card of await page.locator('.start-invitation').all()) assert(await card.evaluate(el=>{const box=el.getBoundingClientRect();return [...el.querySelectorAll('h2,p')].every(n=>n.getBoundingClientRect().bottom<=box.bottom+1);}),`卡片文字不得裁切: ${width}x${height} large=${large}`);
  }
+ await page.setViewportSize({width:393,height:852});await go('/start');
+ await page.evaluate(()=>document.documentElement.classList.remove('large-text'));
+ const filling=await page.locator('.start-hub').evaluate(el=>{const hub=el.getBoundingClientRect(),items=[...el.querySelectorAll('.start-invitation')].map(x=>x.getBoundingClientRect());return {bottom:hub.bottom,last:items[1].bottom,heights:items.map(x=>x.height)};});
+ assert(filling.bottom-filling.last<20 && Math.abs(filling.heights[0]-filling.heights[1])<2,'两张卡片应均分并填满可用空间');
+ await page.evaluate(()=>document.documentElement.classList.add('large-text'));
+ const largeFilling=await page.locator('.start-hub').evaluate(el=>{const hub=el.getBoundingClientRect(),items=[...el.querySelectorAll('.start-invitation')].map(x=>x.getBoundingClientRect()),img=el.querySelector('.start-scene').getBoundingClientRect(),body=el.querySelector('.start-invitation-body').getBoundingClientRect();return {bottom:hub.bottom,last:items[1].bottom,heights:items.map(x=>x.height),img:img.toJSON(),body:body.toJSON()};});
+ assert(largeFilling.bottom-largeFilling.last<20 && Math.abs(largeFilling.heights[0]-largeFilling.heights[1])<2,'大字卡片应均分并填满可用空间');
+ assert(largeFilling.img.bottom<=largeFilling.body.top+1 && largeFilling.img.width>250,'大字卡片图片应位于上方且铺满宽度');
+ assert(await page.locator('.screen-content').evaluate(el=>el.scrollHeight<=el.clientHeight+1),'大字发起页不应滚动');
  assert.deepEqual(errors,[]);console.log('PASS entry links, compact start page, keyboard, guest login, zero counts, logout failure, narrow/large layouts; logout mocked');
 }finally{await browser.close();}

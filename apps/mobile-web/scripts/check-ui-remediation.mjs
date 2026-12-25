@@ -478,11 +478,18 @@ try {
     attendance: "pending",
   };
   await go("/me/records?tab=joined");
+  // The record may be on a later page when the database has more seed data.
+  const coastRecord = page.locator(`a[href='/me/records/${coast.id}']`);
+  while (!(await coastRecord.count())) {
+    const nextPage = page.getByRole("button", { name: "下一页", exact: true });
+    if (!(await nextPage.count()) || !(await nextPage.isEnabled())) break;
+    const previousPage = await page.locator('.records-pagination span').innerText();
+    await nextPage.click();
+    await page.waitForFunction(previous => document.querySelector('.records-pagination span')?.textContent?.trim() !== previous.trim(), previousPage);
+  }
   check(
     "participant record card uses saved destination",
-    (
-      await page.locator(`a[href='/me/records/${coast.id}']`).innerText()
-    ).includes(coast.destination),
+    (await coastRecord.innerText()).includes(coast.destination),
   );
   await go(`/activities/${ids.activity.garden}`);
   check(

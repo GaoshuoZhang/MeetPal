@@ -605,7 +605,7 @@ async function main() {
       assert.equal(wav.readUInt32LE(24), 16000);
       assert.equal(wav.readUInt16LE(22), 1);
       uploads++;
-      if (uploads === 1) { await new Promise(resolve => setTimeout(resolve, 500)); await route.fulfill({ status: 503, json: { message: "模拟识别故障" } }); }
+      if (uploads <= 3) { await new Promise(resolve => setTimeout(resolve, 200)); await route.fulfill({ status: 503, json: { message: "模拟识别故障" } }); }
       else await route.fulfill({ json: { text: "想约大家打太极" } });
     });
     const recordedPage = await recorded.newPage();
@@ -629,22 +629,25 @@ async function main() {
       if (width === 320) await recordedPage.screenshot({ path: resolve(artifact, "voice-large-inline.png") });
       await recordedPage.getByRole("button", { name: "使用标准字号", exact: true }).click();
     }
-    await recordButton.focus(); await recordedPage.keyboard.down("Space"); await recordedPage.waitForTimeout(50); await recordedPage.keyboard.up("Space");
+    assert.equal(await recordedPage.getByRole("button", { name: "重新识别", exact: true }).count(), 0);
+    for (let attempt = 2; attempt <= 3; attempt++) {
+      await recordButton.focus(); await recordedPage.keyboard.down("Space"); await recordedPage.waitForTimeout(100); await recordedPage.keyboard.up("Space");
+      await recordedPage.waitForFunction(count => [...document.querySelectorAll(".resident .voice-message-text")].filter(el => el.textContent === "识别失败").length >= count, attempt);
+    }
+    await recordedPage.getByText(/抱歉，刚才没有听清|不好意思，我没听清楚|抱歉，没能听清/).waitFor();
+    await recordButton.focus(); await recordedPage.keyboard.down("Space"); await recordedPage.waitForTimeout(100); await recordedPage.keyboard.up("Space");
     await recordedPage.getByText("想约大家打太极", { exact: true }).waitFor();
-    assert.equal(uploads, 2);
-    assert.equal(await recordedPage.getByRole("button", { name: /^播放我的第/ }).count(), 2);
+    assert.equal(uploads, 4);
+    assert.equal(await recordedPage.getByRole("button", { name: /^播放我的第/ }).count(), 4);
     await recordedPage.getByRole("heading", { name: "您想只约这一次，还是以后固定相聚？" }).waitFor();
-    await recordedPage.getByRole("button", { name: "重新识别", exact: true }).click();
-    await recordedPage.waitForFunction(() => [...document.querySelectorAll(".voice-message-text")].filter(el => el.textContent === "想约大家打太极").length === 2);
-    assert.equal(uploads, 3);
     await recordedPage.waitForFunction(() => !(document.querySelector('[aria-label="按住说话，松开发送"]') as HTMLButtonElement)?.disabled);
     await recordButton.focus(); await recordedPage.keyboard.down("Space");
     await recordedPage.waitForTimeout(450);
     await recordedPage.evaluate(() => (window as any).fireVoiceLimit());
     await recordedPage.keyboard.up("Space");
-    await recordedPage.waitForFunction(() => document.querySelectorAll('button[aria-label^="播放我的第"]').length === 3);
+    await recordedPage.waitForFunction(() => document.querySelectorAll('button[aria-label^="播放我的第"]').length === 5);
     await recordedPage.waitForFunction(() => !(document.querySelector('[aria-label="按住说话，松开发送"]') as HTMLButtonElement)?.disabled);
-    assert.equal(uploads, 4, "录音到时应自动发送和识别");
+    assert.equal(uploads, 5, "录音到时应自动发送和识别");
     assert.equal(await recordedPage.getByText("这段录音还没发送").count(), 0);
     await recordedPage.evaluate(() => { Object.defineProperty(window, "MediaRecorder", { configurable: true, value: undefined }); });
     for (let attempt = 0; attempt < 2; attempt++) {
@@ -652,10 +655,11 @@ async function main() {
       await recordedPage.getByText("当前浏览器无法录音，请使用 HTTPS 或改用文字。", { exact: true }).waitFor();
     }
     await recorded.close();
-    console.log("PASS 转写失败不阻塞对话、重试及录音到时自动发送");
+    console.log("PASS 连续三次转写失败后语音提示、继续对话及录音到时自动发送");
     const autoAudio = await browser.newContext({ viewport: { width: 393, height: 852 } });
     await autoAudio.addCookies([{ name: "meetpal_session", value: (await sessionFixture(client, residentId)).split("=")[1], domain: "127.0.0.1", path: "/api/v1" }]);
     await autoAudio.addInitScript({ content: `
+      Math.random = () => 0;
       window.autoPlayed = [];
       HTMLMediaElement.prototype.play = function () {
         if (this.src.startsWith("data:audio/wav") && window.blockAudio) return Promise.reject(new DOMException("blocked", "NotAllowedError"));
@@ -690,11 +694,12 @@ async function main() {
     assert.equal(await audioPage.getByText("听语音", { exact: true }).count(), 0);
     const firstReply = audioPage.getByRole("button", { name: /^播放老友帮第/ }).first();
     assert.equal(await firstReply.locator(".voice-message-icon").count(), 1);
-    assert.equal(await firstReply.locator(".voice-message-text").innerText(), "您想约大家一起做什么？");
+    const greetingText = await firstReply.locator(".voice-message-text").innerText();
+    assert.match(greetingText, /(上午好|中午好|下午好|晚上好)/);
     await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 1);
     await firstReply.click();
     await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 2);
-    assert.equal(speechRequests.get("您想约大家一起做什么？"), 1, "同一会话重播不重新请求合成");
+    assert.equal(speechRequests.get(greetingText), 1, "同一会话重播不重新请求合成");
     await audioPage.getByRole("button", { name: "用文字回答", exact: true }).click();
     await audioPage.getByLabel("您想说的话").fill("想约大家打太极");
     await audioPage.getByRole("button", { name: "发送这句话", exact: true }).click();
@@ -713,15 +718,15 @@ async function main() {
     assert(counts.every(count => count === 1), "播放受阻后重试应复用缓存");
     await audioPage.reload();
     await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 1);
-    assert.equal(speechRequests.get("您想约大家一起做什么？"), 2, "重新进入页面应新建会话缓存");
+    assert.equal(speechRequests.get(greetingText), 2, "重新进入页面应新建会话缓存");
     failSpeechOnce = true;
     await audioPage.reload();
     await audioPage.waitForFunction(() => !!document.querySelector('button[aria-label^="播放老友帮第"]'));
     await audioPage.waitForTimeout(150);
-    assert.equal(speechRequests.get("您想约大家一起做什么？"), 3);
+    assert.equal(speechRequests.get(greetingText), 3);
     await audioPage.getByRole("button", { name: /^播放老友帮第/ }).first().click();
     await audioPage.waitForFunction(() => (window as any).autoPlayed.length >= 1);
-    assert.equal(speechRequests.get("您想约大家一起做什么？"), 4, "合成失败后允许重新请求");
+    assert.equal(speechRequests.get(greetingText), 4, "合成失败后允许重新请求");
     await autoAudio.close();
     console.log("PASS 自动播放、重播复用会话缓存及新会话重新合成");
   } finally {

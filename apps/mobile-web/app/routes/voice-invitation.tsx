@@ -17,6 +17,7 @@ import { publish } from "../data/domain";
 import { validateDraft } from "../data/form-validation";
 import { apiRepository, useApp } from "../data/store";
 import { useVoiceConversation } from "../data/voice-conversation";
+import { recognitionApologies, voiceGreeting } from "../data/voice-greetings";
 
 const disabledAvailability = { enabled: false, transcription: false, speech: false };
 type Publication = { id: string; kind: "activity" | "team" };
@@ -69,10 +70,13 @@ export default function VoiceInvitationPage() {
   const [result, setResult] = useState<Publication>();
   const [publishPrompt, setPublishPrompt] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const greeting = useRef("");
+  const recognitionFailures = useRef(0);
   const audioUrls = useRef<string[]>([]);
   const audioByBlob = useRef(new WeakMap<Blob, string>());
   const pointer = useRef<number | null>(null);
   const voice = useVoiceConversation(availability, (answer, audio, seconds) => {
+    recognitionFailures.current = 0;
     const url = audioByBlob.current.get(audio);
     if (url) setMessages(previous => previous.map(message => message.audio === url ? { ...message, text: answer, transcribing: false, failed: false } : message));
     const current = sessionRef.current;
@@ -102,6 +106,13 @@ export default function VoiceInvitationPage() {
       return;
     }
     if (url) setMessages(previous => previous.map(message => message.audio === url ? { ...message, text: "识别失败", transcribing: false, failed: true } : message));
+    recognitionFailures.current++;
+    if (recognitionFailures.current >= 3) {
+      recognitionFailures.current = 0;
+      const reply = recognitionApologies[Math.floor(Math.random() * recognitionApologies.length)];
+      setMessages(previous => [...previous, { role: "assistant", text: reply }]);
+      if (!document.hidden) void voice.speak(reply, true);
+    }
   });
 
   function saveSpokenMessage(audio: Blob, seconds: number) {
@@ -152,10 +163,14 @@ export default function VoiceInvitationPage() {
   useEffect(() => () => { generation.current++; audioUrls.current.forEach(URL.revokeObjectURL); }, []);
   useEffect(() => {
     voice.clearSpeechCache();
-    if (session) setMessages([{ role: "assistant", text: prompt(session) }]);
+    recognitionFailures.current = 0;
+    if (session) {
+      greeting.current = voiceGreeting(new Date().toISOString(), db.profile?.name || "");
+      setMessages([{ role: "assistant", text: greeting.current }]);
+    }
   }, [session?.id]);
   useEffect(() => {
-    if (session && db.identity) readQuestion(session, true);
+    if (session && db.identity && !document.hidden) void voice.speak(greeting.current, true);
   }, [session?.id, db.identity]);
   useLayoutEffect(() => {
     const content = document.querySelector(".screen-content");
@@ -208,6 +223,7 @@ export default function VoiceInvitationPage() {
     const value = sessionRef.current;
     if (!value || busyRef.current || messageBusy || result || !answer.trim()) { if (fromVoice) voice.stop(); return; }
     const reply = answer.trim();
+    recognitionFailures.current = 0;
     if (fromVoice) voice.stop();
     if (!alreadyShown) setMessages(previous => [...previous, { role: "resident", text: reply, audio }]);
     const q = currentQuestion(value);
@@ -359,12 +375,6 @@ export default function VoiceInvitationPage() {
               <p className="voice-chat-transcript">{message.text}</p>}
             {message.role === "assistant" && index === messages.length - 1 &&
               <h2 className="voice-chat-current-question" aria-live="polite">{review ? "信息都齐了，准备发布。" : question.text}</h2>}
-            {message.failed && message.blob && availability.transcription && <button type="button" className="voice-retry" disabled={busy || messageBusy || voice.phase === "processing"} onClick={() => {
-              const audio = message.blob!;
-              voice.stop(); voice.primePlayback();
-              setMessages(previous => previous.map(item => item.blob === audio ? { ...item, text: "正在识别…", failed: false, transcribing: true } : item));
-              void voice.retry(audio);
-            }}>重新识别</button>}
           </div>
         </div>)}
         {busy && <div className="voice-thinking" role="status"><span aria-hidden><i /><i /><i /></span>老友帮正在整理…</div>}
